@@ -51,9 +51,6 @@ end
     @test TI.ndiffs(init) == GTPSA.numnn(d) && TI.nmonos(init) == numcoefs(TPS64(d))
     ms = monomials(init)
     @test TI.totalord(init) == maximum(sum, ms)
-    @test [TI.maxord(init, i) for i in 1:TI.ndiffs(init)] == [maximum(m->m[i], ms) for i in 1:TI.ndiffs(init)]
-    @test_throws ErrorException TI.maxord(init, 0)
-    @test_throws ErrorException TI.maxord(init, TI.ndiffs(init)+1)
     @test allunique(ms) && length(ms) == TI.nmonos(init)
     for m in Iterators.product(ntuple(_->0:TI.totalord(d)+1, TI.ndiffs(d))...)
       @test TI.isvalidm(init, m) == (collect(m) in ms)
@@ -65,7 +62,7 @@ end
       @test (@inferred TI.init_tps_type(N, init)) == typeof(t) && isconcretetype(typeof(t))
       @test TI.getinit(t) === init && typeof(@inferred TI.init_tps(N, TI.getinit(t))) == typeof(t)
       @test TI.ndiffs(t) == TI.ndiffs(init) && TI.totalord(t) == TI.totalord(init) && TI.nmonos(t) == TI.nmonos(init)
-      @test TI.maxord(t, 2) == TI.maxord(init, 2) && TI.isvalidm(t, [1]) && !TI.isvalidm(t, [TI.totalord(t)+1])
+      @test TI.isvalidm(t, [1]) && !TI.isvalidm(t, [TI.totalord(t)+1])
       @test TI.getm(TI.mono(N, init, 2), (0,1)) == 1 && same(TI.mono(N, init, 2), TI.mono(N, init, [0,1]))
     end
     @test TI.mono(init, 1) isa TI.init_tps_type(Float64, init)
@@ -138,7 +135,7 @@ end
       @test same(TI.mulvar(t, i, n), ref) && same(TI.mulvar!(rnd(N, init), t, i, n), ref)
       @test same(TI.divvar(t, i, n), refd) && same(TI.divvar!(rnd(N, init), t, i, n), refd)
       # as the multiplication of TPSs
-      n <= TI.maxord(t, i) && @test TI.norm_tps(TI.mulvar(t, i, n) - t*TI.mono(N, init, i)^n) < 1e-12
+      TI.isvalidm(t, [n*(j == i) for j in 1:nn]) && @test TI.norm_tps(TI.mulvar(t, i, n) - t*TI.mono(N, init, i)^n) < 1e-12
     end
     for i in 1:nn
       ref = zero(t)

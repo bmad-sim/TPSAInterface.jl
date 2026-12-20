@@ -20,10 +20,6 @@ end
 
 TI.ndiffs(d::Descriptor) = Int(GTPSA.numnn(d))
 TI.totalord(d::Descriptor) = Int(unsafe_load(d.desc).mo)
-function TI.maxord(d::Descriptor, i::Integer)
-  1 <= i <= TI.ndiffs(d) || error("Invalid variable $i")
-  return Int(unsafe_load(unsafe_load(d.desc).no, i))
-end
 TI.nmonos(d::Descriptor) = Int(unsafe_load(d.desc).nc)
 function TI.isvalidm(d::Descriptor, mono)
   m = mono isa Vector{UInt8} ? mono : UInt8[o for o in mono]

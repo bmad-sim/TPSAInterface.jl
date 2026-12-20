@@ -44,7 +44,7 @@ numtype(::Type{T}) where {T<:Number} = T
     getinit(t)
 
 Returns the definition of the TPSA of the TPS `t`, for `init_tps`, `init_tps_type`, `ndiffs`, 
-`totalord`, `maxord`, `nmonos`, `isvalidm` and `mono`. It is an object of the TPSA package. For any 
+`totalord`, `nmonos`, `isvalidm` and `mono`. It is an object of the TPSA package. For any 
 such `init`, `Val(init)` is the same TPSA, but known to the compiler: packages with TPS types that 
 contain the definition use these types for it.
 
@@ -87,20 +87,11 @@ ndiffs(::Val{init}) where {init} = ndiffs(init)
 """
     totalord(t)
 
-Returns the maximum total order of the monomials of the TPSA. `t` is a TPS or an `init`. `maxord` is 
-the maximum order in one variable.
+Returns the maximum total order of the monomials of the TPSA. `t` is a TPS or an `init`. The TPSA 
+does not need to have all monomials up to this order, see `isvalidm`.
 """
 totalord(t) = totalord(getinit(t))
 totalord(::Val{init}) where {init} = totalord(init)
-
-"""
-    maxord(t, i::Integer)
-
-Returns the maximum order in the `i`-th variable of the monomials of the TPSA. `t` is a TPS or an 
-`init`.
-"""
-maxord(t, i::Integer) = maxord(getinit(t), i)
-maxord(::Val{init}, i::Integer) where {init} = maxord(init, i)
 
 "Returns the number of monomial coefficients of the TPSA. `t` is a TPS or an `init`."
 nmonos(t) = nmonos(getinit(t))
