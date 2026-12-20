@@ -12,7 +12,8 @@ monomials up to a total order, with lower orders for some differentials or group
 sums, products and functions of TPSs are exact for all the monomials of the TPSA. A quotient by a
 differential (`divdiff`) or a derivative (`deriv`) lacks the terms that come from monomials the
 TPSA does not have: they are 0 instead, so functions of it are wrong there, and `cutdiff`
-removes them. A composition is exact if it lowers no order that the TPSA limits, see `compose!`.
+removes them. A composition is exact if it maps no monomial that the TPSA lacks to one that it 
+has, see `compose!`.
 
 The output is the first argument of every in-place function. It is overwritten, may have another 
 number type if the result can be converted to it (e.g. a complex output for real inputs), and can 
@@ -413,11 +414,13 @@ function sincosq end
 
 Sets `m` to `m2 ∘ m1`. `m1` has one TPS for each differential, `m` and `m2` are a TPS or a vector.
 
-The result is exact for all the monomials of the TPSA if no term of `m1[i]` (its scalar part 
-included) has a lower order than xᵢ in a sum of orders that the TPSA limits. Otherwise the terms 
-of `m2` that the TPSA does not have may contribute to terms it has. E.g. with a maximum order of 
-x₁ and x₂ together below the total order, `m1[1] = x₁ + x₃` is not exact (x₁³ of `m2` would give 
-x₁²x₃), and with only a total order, neither is a scalar part.
+The result is exact for all the monomials of the TPSA if the substitution maps no monomial that 
+the TPSA lacks to terms that it has; otherwise the terms of `m2` that the TPSA does not have 
+contribute to terms it has. E.g. with a maximum order of x₁ and x₂ together below the total order, 
+`m1[1] = x₁ + x₃` is not exact (x₁³ of `m2` would give x₁²x₃); with only a total order, neither is a 
+scalar part; without the cross term x₃x₄ (but with x₄²), neither is `m1[3] = x₃ + x₄`. If each 
+`m1[i]` is xᵢ times a series (e.g. x₁ + x₁x₃), the image of a monomial consists of its multiples 
+and the result is always exact.
 """
 function compose! end
 
@@ -425,7 +428,8 @@ function compose! end
     inv!(m, m1)
 
 Sets `m` to the inverse of the map `m1`, ignoring its scalar part. Both have one TPS for each 
-differential. Exact under the condition of `compose!` (without the scalar part).
+differential. Exact under the condition of `compose!` (the scalar part aside). A TPSA package may 
+invert only some maps (e.g. GTPSA requires them to be linear in its parameters).
 """
 function inv! end
 

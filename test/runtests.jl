@@ -223,13 +223,23 @@ end
 # d does not have, the results in the TPSA of d must be those of `big` where the documentation says 
 # they are right
 @testset "Exactness for other truncations than the total order" begin
-  embed(t, init) = (b = TI.init_tps(Float64, init); TI.foreach_term((m, v)->TI.setm!(b, v, m), t); b)
   project(b, init) = (t = TI.init_tps(Float64, init); TI.foreach_term((m, v)->TI.trysetm!(t, v, m), b); t)
   err(a, b) = maximum(abs, coefs(a - b))
-  # all monomials up to the total order; x₁ and x₂ to order 2 with x₃ and x₄ to order 3; individual
-  # orders. p is a differential whose order is limited below the total order (if any)
-  for (d, full, p) in ((Descriptor(4, 3), true, 1), (Descriptor(2, 2; np=2, po=3, to=3), false, 1),
-                       (Descriptor(3, 3; np=1, no=[3,1,2,1]), false, 2))
+  x(i, nn) = [Int(j == i) for j in 1:nn]
+  # (d, differentials whose cut differs from cutord, compositions: (i, monomial added to xᵢ, exact))
+  cases = (
+    # all monomials up to the total order
+    (Descriptor(4, 3), Int[], ((1, [1,0,1], true), (1, [0,0,1], true), (1, [0], false))),
+    # x₁, x₂ to order 2 in total order 3, without cross terms of x₃ and x₄ (ko = 1)
+    (Descriptor(2, 2; np=2, po=3, to=3), [1, 3], ((1, [1,0,1], true), (1, [0,0,1], false), 
+      (1, [0], false), (3, [0,0,2], true), (3, [0,0,0,1], false))),
+    # cross terms of x₃, x₄, x₅ to order 2, pure powers to 3 (ko = 2)
+    (Descriptor(2, 2; np=3, po=3, ko=2, to=4), [1, 3], ((1, [1,0,1], true), (3, [0,0,1,1], true), 
+      (3, [0,0,0,1], false))),
+    # individual orders
+    (Descriptor(3, 3; np=1, no=[3,1,2,1]), [2], ((2, [0,1,1], true), (2, [0,0,1], false), 
+      (2, [0], false))))
+  for (d, ctrl, comps) in cases
     nn = TI.ndiffs(d); to = TI.totalord(d)
     big = Descriptor(nn, to + 2)
     tb = rnd(Float64, big)  # with terms that the TPSA of d does not have
@@ -243,28 +253,26 @@ end
         @test err(TI.cutdiff(f, i, n), TI.cutdiff(project(fb, d), i, n)) < 1e-12
         # control: cutting by the total order is right only with all monomials up to it
         e = err(TI.cutord(f, to + 1 - n), TI.cutord(project(fb, d), to + 1 - n))
-        full ? (@test e < 1e-12) : (i == p && @test e > 1e-3)
+        isempty(ctrl) ? (@test e < 1e-12) : (i in ctrl && @test e > 1e-3)
       end
     end
-    # composition: x_p -> x_p + x_p*x₃ lowers no limited order, x_p -> x_p + x₃ does (unless only the 
-    # total order is limited), as does a scalar part
     m2b = [rnd(Float64, big) for _ in 1:nn]
-    m2 = [project(x, d) for x in m2b]
-    for (k, a) in ((1, [i == p || i == 3 for i in 1:nn]), (2, [i == 3 for i in 1:nn]), (3, [0]))
+    m2 = [project(y, d) for y in m2b]
+    for (p, a, exact) in comps
       m1b = [TI.mono(big, j) for j in 1:nn]
       TI.add!(m1b[p], m1b[p], TI.mono(big, a))
-      m1 = [project(x, d) for x in m1b]
-      mb = [zero(x) for x in m2b]; m = [zero(x) for x in m2]
+      m1 = [project(y, d) for y in m1b]
+      mb = [zero(y) for y in m2b]; m = [zero(y) for y in m2]
       TI.compose!(mb, m2b, m1b); TI.compose!(m, m2, m1)
       e = maximum(err.(m, project.(mb, Ref(d))))
-      k == 1 || (k == 2 && full) ? (@test e < 1e-12) : (@test e > 1e-3)
-      # the inverse of the map, made nonlinear in x_p
-      if k < 3
-        TI.add!(m1b[p], m1b[p], TI.mono(big, [2*(i == p) for i in 1:nn]))
-        m1 = [project(x, d) for x in m1b]
+      exact ? (@test e < 1e-12) : (@test e > 1e-3)
+      # the inverse of the map, made nonlinear in x_p (GTPSA inverts maps that are linear in the 
+      # parameters only)
+      if exact && p <= GTPSA.numvars(d)
+        TI.add!(m1b[p], m1b[p], TI.mono(big, 2*x(p, nn)))
+        m1 = [project(y, d) for y in m1b]
         TI.inv!(mb, m1b); TI.inv!(m, m1)
-        e = maximum(err.(m, project.(mb, Ref(d))))
-        k == 1 && @test e < 1e-12
+        @test maximum(err.(m, project.(mb, Ref(d)))) < 1e-12
       end
     end
   end
