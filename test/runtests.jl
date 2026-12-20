@@ -1,12 +1,206 @@
-using TPSAInterface
+using TPSAInterface: TPSAInterface as TI
+using GTPSA
 using Test
-using JET
 
-@testset "TPSAInterface.jl" begin
-    #=
-    @testset "Code linting (JET.jl)" begin
-        JET.test_package(TPSAInterface; targetdefined_modules = true)
+coefs(t) = [TI.geti(t, i) for i in 0:TI.nmonos(t)-1]
+same(a, b) = isequal(coefs(a), coefs(b))
+same(a::AbstractArray, b::AbstractArray) = all(same.(a, b))
+
+# TPS with random coefficients, and some zeros
+function rnd(N, init)
+  t = TI.init_tps(N, init)
+  for i in 0:TI.nmonos(init)-1
+    rand() < 0.8 && TI.seti!(t, randn(N), i)
+  end
+  return t
+end
+
+# All monomials, sorted by order as the coefficients
+function monomials(init)
+  t = TI.init_tps(Float64, init)
+  for i in 0:TI.nmonos(init)-1
+    TI.seti!(t, i+1, i)
+  end
+  m = Vector{Int}[]
+  TI.foreach_term((mono, v)->(@assert v == length(m)+1; push!(m, mono)), t)
+  return m
+end
+
+# The generic method of a function that the extension also defines
+generic(f, args...) = invoke(f, Tuple{map(_->Any, args)...}, args...)
+
+ds = (Descriptor(3, 4), Descriptor(2, 1), Descriptor(2, 3; np=2, po=2), Descriptor(3, 3; np=1, no=[3,1,2,1]))
+
+@testset "Types" begin
+  @test TI.is_tps(TPS64(ds[1])) && TI.is_tps(ComplexTPS64{ds[1]}) && TI.is_tps(TPS64)
+  @test !TI.is_tps(1.0) && !TI.is_tps(Float64) && !TI.is_tps("a") && !TI.is_tps(Number) && !TI.is_tps(Any)
+  @test TI.numtype(1f0) == Float32 && TI.numtype(ComplexTPS64) == ComplexF64
+  @test TI.scalar(2.0) == 2 && TI.norm_tps(3+4im) == 5
+  # The branch is removed by the compiler
+  f(x) = TI.is_tps(x) ? "TPS" : 1
+  g(::Type{T}) where {T} = TI.is_tps(T) ? "TPS" : 1
+  @test Base.return_types(f, (Float64,)) == [Int] && Base.return_types(f, (TPS64{GTPSA.Dynamic},)) == [String]
+  @test Base.return_types(g, (Type{Float64},)) == [Int] && Base.return_types(g, (Type{TPS64{ds[1]}},)) == [String]
+end
+
+@testset "TPSA definitions" begin
+  for d in ds, init in (d, Val(d))
+    @test TI.ndiffs(init) == GTPSA.numnn(d) && TI.nmonos(init) == numcoefs(TPS64(d))
+    ms = monomials(init)
+    @test TI.maxord(init) == maximum(sum, ms)
+    @test [TI.maxord(init, i) for i in 1:TI.ndiffs(init)] == [maximum(m->m[i], ms) for i in 1:TI.ndiffs(init)]
+    @test_throws ErrorException TI.maxord(init, 0)
+    @test_throws ErrorException TI.maxord(init, TI.ndiffs(init)+1)
+    @test allunique(ms) && length(ms) == TI.nmonos(init)
+    for m in Iterators.product(ntuple(_->0:TI.maxord(d)+1, TI.ndiffs(d))...)
+      @test TI.isvalidm(init, m) == (collect(m) in ms)
     end
-    =#
-    # Write your tests here.
+    @test !TI.isvalidm(init, zeros(Int, TI.ndiffs(d)+1))
+    for N in (Float64, ComplexF64)
+      t = @inferred TI.init_tps(N, init)
+      @test all(iszero, coefs(t)) && TI.numtype(t) == TI.numtype(typeof(t)) == N
+      @test (@inferred TI.init_tps_type(N, init)) == typeof(t) && isconcretetype(typeof(t))
+      @test TI.getinit(t) === init && typeof(@inferred TI.init_tps(N, TI.getinit(t))) == typeof(t)
+      @test TI.ndiffs(t) == TI.ndiffs(init) && TI.maxord(t) == TI.maxord(init) && TI.nmonos(t) == TI.nmonos(init)
+      @test TI.maxord(t, 2) == TI.maxord(init, 2) && TI.isvalidm(t, [1]) && !TI.isvalidm(t, [TI.maxord(t)+1])
+      @test TI.getm(TI.mono(N, init, 2), (0,1)) == 1 && same(TI.mono(N, init, 2), TI.mono(N, init, [0,1]))
+    end
+    @test TI.mono(init, 1) isa TI.init_tps_type(Float64, init)
+  end
+  @test TI.getinit(TPS64(ds[1])) != TI.getinit(TPS64(ds[2])) && TI.getinit(TPS64(ds[1])) != TI.getinit(TPS64{ds[1]}())
+end
+
+@testset "Coefficients" begin
+  for d in ds, init in (d, Val(d)), N in (Float64, ComplexF64)
+    t = rnd(N, init); nn = TI.ndiffs(t)
+    ms = monomials(init)
+    @test [TI.getm(t, m) for m in ms] == [TI.getm(t, UInt8.(m)) for m in ms] == [TI.getm(t, Tuple(m)) for m in ms] == coefs(t)
+    r = zero(t)
+    n = 0
+    TI.foreach_term((m, v)->(TI.setm!(r, v, m); n += 1; m .= 0x7), t)  # (the monomial may be changed)
+    @test same(r, t) && n == count(!=(0), coefs(t))
+    @test TI.cycle!(t, TI.nmonos(t)-1) < 0 && TI.scalar(t) == TI.geti(t, 0)
+    @test TI.norm_tps(t) ≈ sum(abs, coefs(t))
+    @test TI.gradient(t) == TI.gradient!(zeros(N, 1, nn), t)[:] == coefs(t)[2:nn+1]
+    @test TI.gradient!(zeros(N, 2), t) == coefs(t)[2:3]
+    m = [t, rnd(N, init)]
+    @test TI.jacobian(m) == vcat(transpose(TI.gradient(m[1])), transpose(TI.gradient(m[2])))
+    @test TI.jacobian!(zeros(N, 2, 2), m) == TI.jacobian(m)[:,1:2]
+    @test TI.clear!(r) === r && all(iszero, coefs(r))
+    for m in (ms[end], ms[end] .+ 1, [1], zeros(Int, nn+1)), mono in (m, UInt8.(m)), f! in (TI.trysetm!, (a...)->generic(TI.trysetm!, a...))
+      TI.clear!(r)
+      @test f!(r, 2, mono) == (m in (ms[end], [1])) && TI.norm_tps(r) == (m in (ms[end], [1]) ? 2 : 0)
+    end
+    # copies: numbers, other number types and other TPSAs
+    @test same(TI.copy_tps!(rnd(N, init), 3), 0*t + 3)
+    @test coefs(TI.copy_tps!(rnd(ComplexF64, init), t)) == coefs(t)
+    for d2 in ds
+      t2 = TI.copy_tps!(rnd(N, d2), t)
+      @test all(zip(monomials(d2), coefs(t2))) do (m, v)
+        v == (all(==(0), m[nn+1:end]) && TI.isvalidm(t, m[1:min(nn, end)]) ? TI.getm(t, m[1:min(nn, end)]) : 0)
+      end
+    end
+  end
+end
+
+@testset "Slices, multiplication and division by a variable" begin
+  for d in ds, init in (d, Val(d)), N in (Float64, ComplexF64)
+    t = rnd(N, init); nn = TI.ndiffs(t); ms = monomials(init)
+    function reference(o, rest, par)
+      r = zero(t)
+      for (m, v) in zip(ms, coefs(t))
+        all(i->i <= length(o) ? o[i] isa Colon || m[i] == o[i] : rest || m[i] == 0, 1:nn) || continue
+        TI.setm!(r, v, [par && i <= length(o) && !(o[i] isa Colon) ? 0 : m[i] for i in 1:nn])
+      end
+      return r
+    end
+    for o in ((1,), (0,1), (0,1,:), (:,), (:,1), (1,:), ntuple(i->i == 2 ? 1 : 0, nn), (1,0,:)[1:min(3,nn)], (9,9))
+      for orders in (o, collect(Any, o), [o...])
+        ref = reference(o, last(o) isa Colon, false); out = rnd(N, init)
+        @test TI.slice!(out, t, orders) === out && same(out, ref)
+        @test same(TI.slice(t, orders), ref) && same(generic(TI.slice!, rnd(N, init), t, orders), ref)
+        ref = reference(o, true, true); out = rnd(N, init)
+        @test TI.par!(out, t, orders) === out && same(out, ref)
+        @test same(TI.par(t, orders), ref) && same(generic(TI.par!, rnd(N, init), t, orders), ref)
+      end
+    end
+    for i in 1:nn, n in 0:TI.maxord(t)+1
+      ref = zero(t); refd = zero(t)
+      for (m, v) in zip(ms, coefs(t))
+        mi = copy(m); mi[i] += n
+        TI.isvalidm(t, mi) && TI.setm!(ref, v, mi)
+        mi[i] -= 2n
+        mi[i] >= 0 && TI.setm!(refd, v, mi)
+      end
+      @test same(TI.mulvar(t, i, n), ref) && same(TI.mulvar!(rnd(N, init), t, i, n), ref)
+      @test same(TI.divvar(t, i, n), refd) && same(TI.divvar!(rnd(N, init), t, i, n), refd)
+      # as the multiplication of TPSs
+      n <= TI.maxord(t, i) && @test TI.norm_tps(TI.mulvar(t, i, n) - t*TI.mono(N, init, i)^n) < 1e-12
+    end
+    # a constant has no factor x₁: the quotient is 0
+    @test all(iszero, coefs(TI.divvar(0*t + 2, 1))) && same(TI.divvar(0*t + 2, 1, 0), 0*t + 2)
+    for f! in ((o, x)->TI.slice!(o, x, (1,)), (o, x)->TI.mulvar!(o, x, 1), (o, x)->TI.divvar!(o, x, 1),
+               (o, x)->TI.mulvar!(o, t+0, 1, -1), (o, x)->TI.divvar!(o, t+0, 1, -1), 
+               (o, x)->generic(TI.slice!, o, x, (1,)), (o, x)->generic(TI.par!, o, t+0, zeros(Int, nn+1)))
+      @test_throws ErrorException f!(t, t)
+    end
+    for o in -2:TI.maxord(t)+1
+      o >= 0 && @test coefs(TI.getord(t, o)) == [sum(m) == o ? v : 0 for (m, v) in zip(ms, coefs(t))]
+      @test coefs(TI.cutord(t, o)) == [(o > 0 ? sum(m) < o : sum(m) > -o) ? v : 0 for (m, v) in zip(ms, coefs(t))]
+    end
+  end
+end
+
+@testset "Operations, and the output being an input" begin
+  for d in ds, init in (d, Val(d)), N in (Float64, ComplexF64)
+    a = rnd(N, init); b = rnd(N, init); TI.seti!(a, 1.3, 0); TI.seti!(b, 0.7, 0)
+    for (f!, op) in ((TI.add!, +), (TI.sub!, -), (TI.mul!, *), (TI.div!, /), (TI.pow!, ^)), (x, y) in ((a, b), (a, 2.5), (2.5, b), (a, a))
+      out = rnd(N, init)
+      @test f!(out, x, y) === out && TI.norm_tps(out - op(x, y)) < 1e-11*(1 + TI.norm_tps(out))
+      if x === a
+        c = copy(a); @test same(f!(c, c, y === a ? c : y), out)
+      end
+      y === b && (c = copy(b); @test same(f!(c, x, c), out))
+    end
+    @test same(TI.deriv(a, 2), deriv(a, 2)) && (c = copy(a); same(TI.deriv!(c, c, 2), deriv(a, 2)))
+    for (f!, f) in ((TI.real!, real), (TI.imag!, imag))
+      out = rnd(Float64, init)
+      @test f!(out, a) === out && coefs(out) == f.(coefs(a)) && coefs(generic(f!, rnd(Float64, init), a)) == f.(coefs(a))
+    end
+    @test same(TI.sincu(a), GTPSA.sincu(a)) && same(TI.sinhcu(a), GTPSA.sinhcu(a)) && same(TI.asincu(b), GTPSA.asincu(b))
+    @test all(same.(TI.sincosq(a), sincosq(a)))
+  end
+end
+
+@testset "Maps" begin
+  # (the last two variables are parameters for GTPSA in the second one)
+  for d in (Descriptor(4, 3), Descriptor(2, 3; np=2, po=3, ko=3, to=3)), init in (d, Val(d)), N in (Float64, ComplexF64)
+    x = [TI.mono(N, init, i) for i in 1:4]
+    m1 = [x[1] + 0.3x[2] + x[3]*x[1] + x[2]^2, x[2] - 0.2x[1] + 0.1x[4] + x[1]*x[4], x[3], x[4]]
+    m2 = [x[1] - x[2]^2 + x[3], x[2] + x[1]*x[2] + 0.1x[1], x[3], x[4]]
+    isid(m) = all(TI.norm_tps(m[i] - x[i]) < 1e-12 for i in 1:4)
+    cps(m) = copy.(m)
+    ref = TI.compose!(zero(m1), m2, m1)
+    @test all(TI.norm_tps.(ref .- [m1[1] - m1[2]^2 + x[3], m1[2] + m1[1]*m1[2] + 0.1m1[1], x[3], x[4]]) .< 1e-12)
+    @test same(TI.compose!(zero(m1[1]), m2[2], m1), ref[2])
+    c = cps(m1); @test same(TI.compose!(c, m2, c), ref)
+    c = cps(m2); @test same(TI.compose!(c, c, m1), ref)
+    mi = TI.inv!(zero(m1), m1)
+    @test isid(TI.compose!(zero(m1), m1, mi)) && isid(TI.compose!(zero(m1), mi, m1))
+    c = cps(m1); @test same(TI.inv!(c, c), mi)
+    # x₁ and y₂ as functions of y₁ and x₂: with y = m1(x) both sides agree
+    pm = TI.pinv!(zero(m1), m1, (1,))
+    lhs = TI.compose!(zero(m1), pm, [m1[1], x[2], x[3], x[4]])
+    @test TI.norm_tps(lhs[1] - x[1]) + TI.norm_tps(lhs[2] - m1[2]) < 1e-12
+    c = cps(m1); @test same(TI.pinv!(c, c, [1])[1:2], pm[1:2])
+    ref = sum(m1[i]*deriv(m2[2], i) for i in 1:2)
+    g = TI.fgrad!(zero(x[1]), m1[1:2], m2[2]); @test TI.norm_tps(g - ref) < 1e-12
+    c = copy(m2[2]); @test same(TI.fgrad!(c, m1[1:2], c), g)
+    F, H = m1[1:2], m2[1:2]
+    G = TI.liebra!(zero(F), F, H)
+    lb = [TI.fgrad!(zero(x[1]), F, H[i]) - TI.fgrad!(zero(x[1]), H, F[i]) for i in 1:2]
+    @test all(TI.norm_tps.(G .- lb) .< 1e-12) || all(TI.norm_tps.(G .+ lb) .< 1e-12)
+    c = cps(F); @test same(TI.liebra!(c, c, H), G)
+    c = cps(H); @test same(TI.liebra!(c, F, c), G)
+  end
 end
