@@ -2,9 +2,17 @@
 Interface to Truncated Power Series Algebra (TPSA) packages. Each package is a package extension 
 that defines the functions below for its types.
 
-The TPSs of a TPSA are truncated power series in `ndiffs` variables, all on the same footing 
-(some packages distinguish variables and parameters, this interface does not). A monomial is the 
-list of its orders in the variables, e.g. `[2,0,1]` for x₁²x₃. Trailing zeros can be left out.
+The TPSs of a TPSA are truncated power series in `ndiffs` differentials x₁, x₂, ..., all on the
+same footing (some packages distinguish variables and parameters, this interface does not). A
+monomial is the list of its orders in the differentials, e.g. `[2,0,1]` for x₁²x₃. Trailing zeros
+can be left out.
+
+The monomials that a TPSA has (`isvalidm`) must include every divisor of each of them: e.g. all
+monomials up to a total order, with lower orders for some differentials or groups of them. Then
+sums, products and functions of TPSs are exact for all the monomials of the TPSA. A quotient by a
+differential (`divdiff`) or a derivative (`deriv`) lacks the terms that come from monomials the
+TPSA does not have: they are 0 instead, so functions of it are wrong there, and `cutdiff`
+removes them. A composition is exact if it lowers no order that the TPSA limits, see `compose!`.
 
 The output is the first argument of every in-place function. It is overwritten, may have another 
 number type if the result can be converted to it (e.g. a complex output for real inputs), and can 
@@ -44,7 +52,7 @@ numtype(::Type{T}) where {T<:Number} = T
     getinit(t)
 
 Returns the definition of the TPSA of the TPS `t`, for `init_tps`, `init_tps_type`, `ndiffs`, 
-`totalorder`, `nmonos`, `isvalidm` and `mono`. It is an object of the TPSA package. For any 
+`totalord`, `nmonos`, `isvalidm` and `mono`. It is an object of the TPSA package. For any 
 such `init`, `Val(init)` is the same TPSA, but known to the compiler: packages with TPS types that 
 contain the definition use these types for it.
 
@@ -80,18 +88,18 @@ function init_static_tps end
 function init_static_tps_type end
 @doc (@doc init_static_tps) init_static_tps_type
 
-"Returns the number of variables of the TPSA. `t` is a TPS or an `init`."
+"Returns the number of differentials of the TPSA. `t` is a TPS or an `init`."
 ndiffs(t) = ndiffs(getinit(t))
 ndiffs(::Val{init}) where {init} = ndiffs(init)
 
 """
-    totalorder(t)
+    totalord(t)
 
 Returns the maximum total order of the monomials of the TPSA. `t` is a TPS or an `init`. The TPSA 
 does not need to have all monomials up to this order, see `isvalidm`.
 """
-totalorder(t) = totalorder(getinit(t))
-totalorder(::Val{init}) where {init} = totalorder(init)
+totalord(t) = totalord(getinit(t))
+totalord(::Val{init}) where {init} = totalord(init)
 
 "Returns the number of monomial coefficients of the TPSA. `t` is a TPS or an `init`."
 nmonos(t) = nmonos(getinit(t))
@@ -109,7 +117,7 @@ isvalidm(::Val{init}, mono) where {init} = isvalidm(init, mono)
     mono([::Type{N}=Float64, ] init, i::Integer)
     mono([::Type{N}=Float64, ] init, mono)
 
-Returns a new TPS with the `i`-th coefficient (e.g. the `i`-th variable), or the coefficient of 
+Returns a new TPS with the `i`-th coefficient (e.g. the `i`-th differential), or the coefficient of 
 the monomial with orders `mono`, set to 1.
 """
 mono(::Type{N}, init, i::Integer) where {N<:Number} =
@@ -126,7 +134,7 @@ scalar(t::Number) = t
     geti(t, i::Integer)
 
 Returns the `i`-th monomial coefficient of the TPS `t`, where `i=0` is the scalar part, and the 
-monomials are sorted by order (`i=1:ndiffs(t)` are the variables).
+monomials are sorted by order (`i=1:ndiffs(t)` are the differentials).
 """
 function geti end
 
@@ -178,8 +186,9 @@ end
 """
     copy_tps!(t, t1)
 
-Sets the TPS `t` equal to `t1`, a TPS or a number. `t1` may be of another TPSA: its `i`-th variable 
-is then the `i`-th of `t`, and the terms that the TPSA of `t` does not have are dropped.
+Sets the TPS `t` equal to `t1`, a TPS or a number. `t1` may be of another TPSA: its `i`-th 
+differential is then the `i`-th of `t`, and the terms that the TPSA of `t` does not have are 
+dropped.
 """
 function copy_tps! end
 
@@ -188,7 +197,7 @@ function copy_tps! end
     gradient(t)
 
 First-order coefficients of the TPS `t` (the partial derivatives), of the first `length(g)` or of 
-all variables.
+all differentials.
 """
 function gradient!(g, t)
   for i in eachindex(g)
@@ -204,7 +213,7 @@ gradient(t) = gradient!(Vector{numtype(t)}(undef, ndiffs(t)), t)
     jacobian(m)
 
 First-order coefficients of each TPS of `m` in the rows of `J`, of the first `size(J, 2)` or of 
-all variables.
+all differentials.
 """
 function jacobian!(J, m)
   for j in axes(J, 2), i in axes(J, 1)
@@ -224,9 +233,10 @@ norm_tps(t::Number) = norm(t)
     slice(t, orders)
 
 The terms of the TPS `t` with the specified orders. `orders` is the list of the orders, as for 
-`getm`, but with a `:` for any order. Variables that are not listed have order 0, or any order if 
-the last entry is a `:` (for all the following variables, also if there are none). E.g. `slice(t, (0,1,0,:))` are the terms that contain x₂ to first order and 
-neither x₁ nor x₃. `out` cannot be `t`.
+`getm`, but with a `:` for any order. Differentials that are not listed have order 0, or any 
+order if the last entry is a `:` (for all the following differentials, also if there are none). 
+E.g. `slice(t, (0,1,0,:))` are the terms that contain x₂ to first order and neither x₁ nor x₃. 
+`out` cannot be `t`.
 """
 slice!(out, t, orders) = low_slice!(out, t, orders, false)
 slice(t, orders) = slice!(zero(t), t, orders)
@@ -236,9 +246,10 @@ slice(t, orders) = slice!(zero(t), t, orders)
     par!(out, t, orders)
     par(t, orders)
 
-As `slice`, but divided by the monomial with the specified orders, and variables that are not 
+As `slice`, but divided by the monomial with the specified orders, and differentials that are not 
 listed may have any order. E.g. `par(t, (0,1,0))` is the factor of x₂ in the terms that contain x₂ 
-to first order and neither x₁ nor x₃. `out` cannot be `t`.
+to first order and neither x₁ nor x₃. As a quotient, it lacks terms of a truncated series (see 
+`cutdiff`). `out` cannot be `t`.
 """
 par!(out, t, orders) = low_slice!(out, t, orders, true)
 par(t, orders) = par!(zero(t), t, orders)
@@ -249,7 +260,7 @@ function low_slice!(out, t, orders, par)
   os = Int[o isa Colon ? -1 : o for o in orders]
   rest = !isempty(os) && last(os) == -1
   n = length(os) - rest
-  n <= ndiffs(t) || error("Received $n orders for $(ndiffs(t)) variables")
+  n <= ndiffs(t) || error("Received $n orders for $(ndiffs(t)) differentials")
   clear!(out)
   foreach_term(t) do mono, v
     for i in 1:n
@@ -264,36 +275,37 @@ function low_slice!(out, t, orders, par)
 end
 
 """
-    mulvar!(out, t, i::Integer, n::Integer=1)
-    mulvar(t, i::Integer, n::Integer=1)
+    muldiff!(out, t, i::Integer, n::Integer=1)
+    muldiff(t, i::Integer, n::Integer=1)
 
-The TPS `t` times the `i`-th variable to the power `n`, without the terms that the TPSA does not 
-have. `out` cannot be `t`.
+The TPS `t` times the `i`-th differential to the power `n`, without the terms that the TPSA does 
+not have. `out` cannot be `t`.
 """
-function mulvar!(out, t, i::Integer, n::Integer=1)
+function muldiff!(out, t, i::Integer, n::Integer=1)
   out === t && error("The result cannot be the input")
   n >= 0 || error("The power must not be negative, received $n")
   clear!(out)
   foreach_term(t) do mono, v
-    mono[i] + n <= totalorder(t) || return
+    mono[i] + n <= totalord(t) || return
     mono[i] += n
     trysetm!(out, v, mono)
     return
   end
   return out
 end
-mulvar(t, i::Integer, n::Integer=1) = mulvar!(zero(t), t, i, n)
-@doc (@doc mulvar!) mulvar
+muldiff(t, i::Integer, n::Integer=1) = muldiff!(zero(t), t, i, n)
+@doc (@doc muldiff!) muldiff
 
 """
-    divvar!(out, t, i::Integer, n::Integer=1)
-    divvar(t, i::Integer, n::Integer=1)
+    divdiff!(out, t, i::Integer, n::Integer=1)
+    divdiff(t, i::Integer, n::Integer=1)
 
-The quotient of the TPS `t` and the `i`-th variable to the power `n`, without remainder: the terms 
-that do not contain this power are dropped. E.g. `divvar` of 2 + 3x₁ + 4x₁²x₂ by x₁ is 3 + 4x₁x₂, and 
-that of a constant is 0. `out` cannot be `t`.
+The quotient of the TPS `t` and the `i`-th differential to the power `n`, without remainder: the 
+terms that do not contain this power are dropped. E.g. `divdiff` of 2 + 3x₁ + 4x₁²x₂ by x₁ is 
+3 + 4x₁x₂, and that of a constant is 0. The quotient of a truncated series lacks terms, see 
+`cutdiff`. `out` cannot be `t`.
 """
-function divvar!(out, t, i::Integer, n::Integer=1)
+function divdiff!(out, t, i::Integer, n::Integer=1)
   out === t && error("The result cannot be the input")
   n >= 0 || error("The power must not be negative, received $n")
   clear!(out)
@@ -305,33 +317,38 @@ function divvar!(out, t, i::Integer, n::Integer=1)
   end
   return out
 end
-divvar(t, i::Integer, n::Integer=1) = divvar!(zero(t), t, i, n)
-@doc (@doc divvar!) divvar
+divdiff(t, i::Integer, n::Integer=1) = divdiff!(zero(t), t, i, n)
+@doc (@doc divdiff!) divdiff
 
 """
-    cutvar!(out, t, i::Integer)
-    cutvar(t, i::Integer)
+    cutdiff!(out, t, i::Integer, n::Integer=1)
+    cutdiff(t, i::Integer, n::Integer=1)
 
-The TPS `t` without the terms whose product with the `i`-th variable is not in the TPSA. These are 
-the terms that a quotient by this variable (`divvar`) or a derivative (`deriv`) of a truncated 
-series, or a function of it, does not have or has incomplete. If all monomials up to the order 
-`totalorder(t)` are in the TPSA, it is `cutord(t, totalorder(t))`, else (e.g. for a lower order of some 
-variables) `cutord` is not enough. `out` cannot be `t`.
+The TPS `t` without the terms whose product with the `i`-th differential to the power `n` is not 
+in the TPSA. A quotient by this power (`divdiff`) or an `n`-th derivative (`deriv`) of a truncated 
+series lacks these terms: they come from monomials that the TPSA does not have, and are 0 instead. 
+A function of such a result is wrong there and right elsewhere, so `cutdiff` of it keeps the right 
+terms. A product of results that lack different terms (e.g. derivatives in several differentials) 
+is right where all of them are: apply `cutdiff` for each. If all monomials up to the order 
+`totalord(t)` are in the TPSA, `cutdiff(t, i)` is `cutord(t, totalord(t))`, else (e.g. with lower 
+orders for some differentials) `cutord` is not enough. `out` cannot be `t`.
 """
-function cutvar!(out, t, i::Integer)
+function cutdiff!(out, t, i::Integer, n::Integer=1)
   out === t && error("The result cannot be the input")
+  n >= 0 || error("The power must not be negative, received $n")
   clear!(out)
   foreach_term(t) do mono, v
-    mono[i] += 1
+    mono[i] + n <= totalord(t) || return
+    mono[i] += n
     isvalidm(t, mono) || return
-    mono[i] -= 1
+    mono[i] -= n
     setm!(out, v, mono)
     return
   end
   return out
 end
-cutvar(t, i::Integer) = cutvar!(zero(t), t, i)
-@doc (@doc cutvar!) cutvar
+cutdiff(t, i::Integer, n::Integer=1) = cutdiff!(zero(t), t, i, n)
+@doc (@doc cutdiff!) cutdiff
 
 """
     getord!(out, t, ord::Integer)
@@ -375,7 +392,7 @@ imag!(t, t1) = copy_tps!(t, imag(t1))
     deriv!(out, t, i::Integer)
     deriv(t, i::Integer)
 
-The derivative of the TPS `t` with respect to the `i`-th variable.
+The derivative of the TPS `t` with respect to the `i`-th differential.
 """
 function deriv! end
 deriv(t, i) = deriv!(zero(t), t, i)
@@ -394,7 +411,13 @@ function sincosq end
 """
     compose!(m, m2, m1)
 
-Sets `m` to `m2 ∘ m1`. `m1` has one TPS for each variable, `m` and `m2` are a TPS or a vector.
+Sets `m` to `m2 ∘ m1`. `m1` has one TPS for each differential, `m` and `m2` are a TPS or a vector.
+
+The result is exact for all the monomials of the TPSA if no term of `m1[i]` (its scalar part 
+included) has a lower order than xᵢ in a sum of orders that the TPSA limits. Otherwise the terms 
+of `m2` that the TPSA does not have may contribute to terms it has. E.g. with a maximum order of 
+x₁ and x₂ together below the total order, `m1[1] = x₁ + x₃` is not exact (x₁³ of `m2` would give 
+x₁²x₃), and with only a total order, neither is a scalar part.
 """
 function compose! end
 
@@ -402,7 +425,7 @@ function compose! end
     inv!(m, m1)
 
 Sets `m` to the inverse of the map `m1`, ignoring its scalar part. Both have one TPS for each 
-variable.
+differential. Exact under the condition of `compose!` (without the scalar part).
 """
 function inv! end
 

@@ -19,7 +19,7 @@ end
 end
 
 TI.ndiffs(d::Descriptor) = Int(GTPSA.numnn(d))
-TI.totalorder(d::Descriptor) = GTPSA.totalorder(d)
+TI.totalord(d::Descriptor) = GTPSA.totalorder(d)
 TI.nmonos(d::Descriptor) = Int(unsafe_load(d.desc).nc)
 function TI.isvalidm(d::Descriptor, mono)
   m = mono isa Vector{UInt8} ? mono : UInt8[o for o in mono]
@@ -71,7 +71,8 @@ TI.compose!(m::Union{TPSs,TPS}, m2::Union{TPSs,TPS}, m1::Union{TPSs,TPS}) =
 TI.inv!(m::TPSs, m1::TPSs) = GTPSA.inv!(m, m1)
 function TI.pinv!(m::TPSs, m1::TPSs, vars)
   nn = length(m1)
-  nn == GTPSA.numnn(first(m1)) || error("Length of `m1` must be equal to the number of variables")
+  nn == GTPSA.numnn(first(m1)) ||
+    error("Length of `m1` must be equal to the number of differentials")
   GTPSA.pminv!(nn, m1, GTPSA.numvars(first(m1)), m, Cint[i in vars for i in 1:nn])
   return m
 end

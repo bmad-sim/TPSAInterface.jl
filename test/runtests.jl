@@ -50,9 +50,9 @@ end
   for d in ds, init in (d, Val(d))
     @test TI.ndiffs(init) == GTPSA.numnn(d) && TI.nmonos(init) == numcoefs(TPS64(d))
     ms = monomials(init)
-    @test TI.totalorder(init) == maximum(sum, ms)
+    @test TI.totalord(init) == maximum(sum, ms)
     @test allunique(ms) && length(ms) == TI.nmonos(init)
-    for m in Iterators.product(ntuple(_->0:TI.totalorder(d)+1, TI.ndiffs(d))...)
+    for m in Iterators.product(ntuple(_->0:TI.totalord(d)+1, TI.ndiffs(d))...)
       @test TI.isvalidm(init, m) == (collect(m) in ms)
     end
     @test !TI.isvalidm(init, zeros(Int, TI.ndiffs(d)+1))
@@ -61,8 +61,8 @@ end
       @test all(iszero, coefs(t)) && TI.numtype(t) == TI.numtype(typeof(t)) == N
       @test (@inferred TI.init_tps_type(N, init)) == typeof(t) && isconcretetype(typeof(t))
       @test TI.getinit(t) === init && typeof(@inferred TI.init_tps(N, TI.getinit(t))) == typeof(t)
-      @test TI.ndiffs(t) == TI.ndiffs(init) && TI.totalorder(t) == TI.totalorder(init) && TI.nmonos(t) == TI.nmonos(init)
-      @test TI.isvalidm(t, [1]) && !TI.isvalidm(t, [TI.totalorder(t)+1])
+      @test TI.ndiffs(t) == TI.ndiffs(init) && TI.totalord(t) == TI.totalord(init) && TI.nmonos(t) == TI.nmonos(init)
+      @test TI.isvalidm(t, [1]) && !TI.isvalidm(t, [TI.totalord(t)+1])
       @test TI.getm(TI.mono(N, init, 2), (0,1)) == 1 && same(TI.mono(N, init, 2), TI.mono(N, init, [0,1]))
     end
     @test TI.mono(init, 1) isa TI.init_tps_type(Float64, init)
@@ -103,7 +103,7 @@ end
   end
 end
 
-@testset "Slices, multiplication and division by a variable" begin
+@testset "Slices, multiplication and division by a differential" begin
   for d in ds, init in (d, Val(d)), N in (Float64, ComplexF64)
     t = rnd(N, init); nn = TI.ndiffs(t); ms = monomials(init)
     function reference(o, rest, par)
@@ -124,7 +124,7 @@ end
         @test same(TI.par(t, orders), ref) && same(generic(TI.par!, rnd(N, init), t, orders), ref)
       end
     end
-    for i in 1:nn, n in 0:TI.totalorder(t)+1
+    for i in 1:nn, n in 0:TI.totalord(t)+1
       ref = zero(t); refd = zero(t)
       for (m, v) in zip(ms, coefs(t))
         mi = copy(m); mi[i] += n
@@ -132,30 +132,33 @@ end
         mi[i] -= 2n
         mi[i] >= 0 && TI.setm!(refd, v, mi)
       end
-      @test same(TI.mulvar(t, i, n), ref) && same(TI.mulvar!(rnd(N, init), t, i, n), ref)
-      @test same(TI.divvar(t, i, n), refd) && same(TI.divvar!(rnd(N, init), t, i, n), refd)
+      @test same(TI.muldiff(t, i, n), ref) && same(TI.muldiff!(rnd(N, init), t, i, n), ref)
+      @test same(TI.divdiff(t, i, n), refd) && same(TI.divdiff!(rnd(N, init), t, i, n), refd)
       # as the multiplication of TPSs
-      TI.isvalidm(t, [n*(j == i) for j in 1:nn]) && @test TI.norm_tps(TI.mulvar(t, i, n) - t*TI.mono(N, init, i)^n) < 1e-12
+      TI.isvalidm(t, [n*(j == i) for j in 1:nn]) && @test TI.norm_tps(TI.muldiff(t, i, n) - t*TI.mono(N, init, i)^n) < 1e-12
     end
-    for i in 1:nn
+    for i in 1:nn, n in 0:TI.totalord(t)+1
       ref = zero(t)
       for (m, v) in zip(ms, coefs(t))
-        mi = copy(m); mi[i] += 1
+        mi = copy(m); mi[i] += n
         TI.isvalidm(t, mi) && TI.setm!(ref, v, m)
       end
-      @test same(TI.cutvar(t, i), ref) && same(TI.cutvar!(rnd(N, init), t, i), ref)
-      # the terms of a derivative or quotient that the truncation of t does not change
-      @test same(TI.cutvar(TI.deriv(t, i), i), TI.deriv(t, i)) && same(TI.cutvar(TI.divvar(t, i), i), TI.divvar(t, i))
-      TI.nmonos(t) == binomial(nn + TI.totalorder(t), nn) && @test same(TI.cutvar(t, i), TI.cutord(t, TI.totalorder(t)))
+      @test same(TI.cutdiff(t, i, n), ref) && same(TI.cutdiff!(rnd(N, init), t, i, n), ref)
+      n == 1 && @test same(TI.cutdiff(t, i), ref)
+      # the terms that a quotient or derivative lacks are 0
+      @test same(TI.cutdiff(TI.divdiff(t, i, n), i, n), TI.divdiff(t, i, n))
+      n == 1 && @test same(TI.cutdiff(TI.deriv(t, i), i), TI.deriv(t, i))
+      TI.nmonos(t) == binomial(nn + TI.totalord(t), nn) && n == 1 &&
+        @test same(TI.cutdiff(t, i), TI.cutord(t, TI.totalord(t)))
     end
     # a constant has no factor x₁: the quotient is 0
-    @test all(iszero, coefs(TI.divvar(0*t + 2, 1))) && same(TI.divvar(0*t + 2, 1, 0), 0*t + 2)
-    for f! in ((o, x)->TI.slice!(o, x, (1,)), (o, x)->TI.mulvar!(o, x, 1), (o, x)->TI.divvar!(o, x, 1), (o, x)->TI.cutvar!(o, x, 1),
-               (o, x)->TI.mulvar!(o, t+0, 1, -1), (o, x)->TI.divvar!(o, t+0, 1, -1), 
+    @test all(iszero, coefs(TI.divdiff(0*t + 2, 1))) && same(TI.divdiff(0*t + 2, 1, 0), 0*t + 2)
+    for f! in ((o, x)->TI.slice!(o, x, (1,)), (o, x)->TI.muldiff!(o, x, 1), (o, x)->TI.divdiff!(o, x, 1), (o, x)->TI.cutdiff!(o, x, 1), (o, x)->TI.cutdiff!(o, t+0, 1, -1),
+               (o, x)->TI.muldiff!(o, t+0, 1, -1), (o, x)->TI.divdiff!(o, t+0, 1, -1), 
                (o, x)->generic(TI.slice!, o, x, (1,)), (o, x)->generic(TI.par!, o, t+0, zeros(Int, nn+1)))
       @test_throws ErrorException f!(t, t)
     end
-    for o in -2:TI.totalorder(t)+1
+    for o in -2:TI.totalord(t)+1
       o >= 0 && @test coefs(TI.getord(t, o)) == [sum(m) == o ? v : 0 for (m, v) in zip(ms, coefs(t))]
       @test coefs(TI.cutord(t, o)) == [(o > 0 ? sum(m) < o : sum(m) > -o) ? v : 0 for (m, v) in zip(ms, coefs(t))]
     end
@@ -213,5 +216,56 @@ end
     @test all(TI.norm_tps.(G .- lb) .< 1e-12) || all(TI.norm_tps.(G .+ lb) .< 1e-12)
     c = cps(F); @test same(TI.liebra!(c, c, H), G)
     c = cps(H); @test same(TI.liebra!(c, F, c), G)
+  end
+end
+
+# The TPSA of d is part of a full TPSA of a higher total order (`big`). With terms that the TPSA of 
+# d does not have, the results in the TPSA of d must be those of `big` where the documentation says 
+# they are right
+@testset "Exactness for other truncations than the total order" begin
+  embed(t, init) = (b = TI.init_tps(Float64, init); TI.foreach_term((m, v)->TI.setm!(b, v, m), t); b)
+  project(b, init) = (t = TI.init_tps(Float64, init); TI.foreach_term((m, v)->TI.trysetm!(t, v, m), b); t)
+  err(a, b) = maximum(abs, coefs(a - b))
+  # all monomials up to the total order; x₁ and x₂ to order 2 with x₃ and x₄ to order 3; individual
+  # orders. p is a differential whose order is limited below the total order (if any)
+  for (d, full, p) in ((Descriptor(4, 3), true, 1), (Descriptor(2, 2; np=2, po=3, to=3), false, 1),
+                       (Descriptor(3, 3; np=1, no=[3,1,2,1]), false, 2))
+    nn = TI.ndiffs(d); to = TI.totalord(d)
+    big = Descriptor(nn, to + 2)
+    tb = rnd(Float64, big)  # with terms that the TPSA of d does not have
+    t = project(tb, d)
+    for i in 1:nn, n in 1:2
+      # a function of a quotient or derivative
+      fs = n == 1 ? ((exp(TI.divdiff(t, i, n)), exp(TI.divdiff(tb, i, n))), 
+                     (exp(TI.deriv(t, i)), exp(TI.deriv(tb, i)))) :
+                    ((exp(TI.divdiff(t, i, n)), exp(TI.divdiff(tb, i, n))),)
+      for (f, fb) in fs
+        @test err(TI.cutdiff(f, i, n), TI.cutdiff(project(fb, d), i, n)) < 1e-12
+        # control: cutting by the total order is right only with all monomials up to it
+        e = err(TI.cutord(f, to + 1 - n), TI.cutord(project(fb, d), to + 1 - n))
+        full ? (@test e < 1e-12) : (i == p && @test e > 1e-3)
+      end
+    end
+    # composition: x_p -> x_p + x_p*x₃ lowers no limited order, x_p -> x_p + x₃ does (unless only the 
+    # total order is limited), as does a scalar part
+    m2b = [rnd(Float64, big) for _ in 1:nn]
+    m2 = [project(x, d) for x in m2b]
+    for (k, a) in ((1, [i == p || i == 3 for i in 1:nn]), (2, [i == 3 for i in 1:nn]), (3, [0]))
+      m1b = [TI.mono(big, j) for j in 1:nn]
+      TI.add!(m1b[p], m1b[p], TI.mono(big, a))
+      m1 = [project(x, d) for x in m1b]
+      mb = [zero(x) for x in m2b]; m = [zero(x) for x in m2]
+      TI.compose!(mb, m2b, m1b); TI.compose!(m, m2, m1)
+      e = maximum(err.(m, project.(mb, Ref(d))))
+      k == 1 || (k == 2 && full) ? (@test e < 1e-12) : (@test e > 1e-3)
+      # the inverse of the map, made nonlinear in x_p
+      if k < 3
+        TI.add!(m1b[p], m1b[p], TI.mono(big, [2*(i == p) for i in 1:nn]))
+        m1 = [project(x, d) for x in m1b]
+        TI.inv!(mb, m1b); TI.inv!(m, m1)
+        e = maximum(err.(m, project.(mb, Ref(d))))
+        k == 1 && @test e < 1e-12
+      end
+    end
   end
 end
