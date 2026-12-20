@@ -29,7 +29,8 @@ end
 # The generic method of a function that the extension also defines
 generic(f, args...) = invoke(f, Tuple{map(_->Any, args)...}, args...)
 
-ds = (Descriptor(3, 4), Descriptor(2, 1), Descriptor(2, 3; np=2, po=2), Descriptor(3, 3; np=1, no=[3,1,2,1]))
+ds = (Descriptor(3, 4), Descriptor(2, 1), Descriptor(2, 3; np=2, po=2), Descriptor(3, 3; np=1, no=[3,1,2,1]),
+      Descriptor(2, 2; np=2, po=2, ko=2, to=3))
 
 f(x) = f(TI.is_tps(x), x)
 f(::TI.IsTPS, x) = "TPS"
@@ -139,9 +140,20 @@ end
       # as the multiplication of TPSs
       n <= TI.maxord(t, i) && @test TI.norm_tps(TI.mulvar(t, i, n) - t*TI.mono(N, init, i)^n) < 1e-12
     end
+    for i in 1:nn
+      ref = zero(t)
+      for (m, v) in zip(ms, coefs(t))
+        mi = copy(m); mi[i] += 1
+        TI.isvalidm(t, mi) && TI.setm!(ref, v, m)
+      end
+      @test same(TI.cutvar(t, i), ref) && same(TI.cutvar!(rnd(N, init), t, i), ref)
+      # the terms of a derivative or quotient that the truncation of t does not change
+      @test same(TI.cutvar(TI.deriv(t, i), i), TI.deriv(t, i)) && same(TI.cutvar(TI.divvar(t, i), i), TI.divvar(t, i))
+      TI.nmonos(t) == binomial(nn + TI.maxord(t), nn) && @test same(TI.cutvar(t, i), TI.cutord(t, TI.maxord(t)))
+    end
     # a constant has no factor x₁: the quotient is 0
     @test all(iszero, coefs(TI.divvar(0*t + 2, 1))) && same(TI.divvar(0*t + 2, 1, 0), 0*t + 2)
-    for f! in ((o, x)->TI.slice!(o, x, (1,)), (o, x)->TI.mulvar!(o, x, 1), (o, x)->TI.divvar!(o, x, 1),
+    for f! in ((o, x)->TI.slice!(o, x, (1,)), (o, x)->TI.mulvar!(o, x, 1), (o, x)->TI.divvar!(o, x, 1), (o, x)->TI.cutvar!(o, x, 1),
                (o, x)->TI.mulvar!(o, t+0, 1, -1), (o, x)->TI.divvar!(o, t+0, 1, -1), 
                (o, x)->generic(TI.slice!, o, x, (1,)), (o, x)->generic(TI.par!, o, t+0, zeros(Int, nn+1)))
       @test_throws ErrorException f!(t, t)

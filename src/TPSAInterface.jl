@@ -312,6 +312,31 @@ divvar(t, i::Integer, n::Integer=1) = divvar!(zero(t), t, i, n)
 @doc (@doc divvar!) divvar
 
 """
+    cutvar!(out, t, i::Integer)
+    cutvar(t, i::Integer)
+
+The TPS `t` without the terms whose product with the `i`-th variable is not in the TPSA. These are 
+the terms that a quotient by this variable (`divvar`) or a derivative (`deriv`) of a truncated 
+series, or a function of it, does not have or has incomplete. If all monomials up to the order 
+`maxord(t)` are in the TPSA, it is `cutord(t, maxord(t))`, else (e.g. for a lower order of some 
+variables) `cutord` is not enough. `out` cannot be `t`.
+"""
+function cutvar!(out, t, i::Integer)
+  out === t && error("The result cannot be the input")
+  clear!(out)
+  foreach_term(t) do mono, v
+    mono[i] += 1
+    isvalidm(t, mono) || return
+    mono[i] -= 1
+    setm!(out, v, mono)
+    return
+  end
+  return out
+end
+cutvar(t, i::Integer) = cutvar!(zero(t), t, i)
+@doc (@doc cutvar!) cutvar
+
+"""
     getord!(out, t, ord::Integer)
     getord(t, ord::Integer)
 
