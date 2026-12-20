@@ -14,17 +14,26 @@ module TPSAInterface
 import LinearAlgebra: norm
 
 # --- Types ---
+"Trait of TPSs, see `is_tps`."
+struct IsTPS end
+"Trait of everything that is not a TPS, see `is_tps`."
+struct IsNotTPS end
+
 """
-    is_tps(x) -> Bool
-    is_tps(::Type) -> Bool
+    is_tps(x)
+    is_tps(::Type)
 
-Returns `true` if `x` is a TPS or a TPS type. This is known from the type, so the compiler removes 
-the branch not taken in e.g. `is_tps(x) ? f(x) : g(x)`.
+Returns `IsTPS()` if `x` is a TPS or a TPS type, else `IsNotTPS()`. Dispatch on it to choose the 
+method for TPSs:
 
-A TPSA package defines `is_tps(::Type{<:ItsTPS}) = true`.
+    f(x) = f(is_tps(x), x)
+    f(::IsTPS, x) = ...
+    f(::IsNotTPS, x) = ...
+
+A TPSA package defines `is_tps(::Type{<:ItsTPS}) = IsTPS()`.
 """
 is_tps(x) = is_tps(typeof(x))
-is_tps(::Type) = false
+is_tps(::Type) = IsNotTPS()
 
 "Returns the number type of the coefficients of a TPS (or TPS type), or the type of a number."
 numtype(t::Number) = numtype(typeof(t))
@@ -49,7 +58,7 @@ function getinit end
 Returns a new TPS equal to zero, with coefficients of number type `N`.
 """
 function init_tps end
-init_tps(::Type{N}, ::Val{init}) where {N,init} = init_static_tps(N, init)
+init_tps(::Type{N}, v::Val{init}) where {N,init} = init_static_tps(typeof(init), N, v)
 
 """
     init_tps_type(::Type{N}, init)
@@ -57,12 +66,19 @@ init_tps(::Type{N}, ::Val{init}) where {N,init} = init_static_tps(N, init)
 Returns the type of `init_tps(N, init)`.
 """
 function init_tps_type end
-init_tps_type(::Type{N}, ::Val{init}) where {N,init} = init_static_tps_type(N, init)
+init_tps_type(::Type{N}, v::Val{init}) where {N,init} =
+  init_static_tps_type(typeof(init), N, v)
 
-"`init_tps(N, Val(init))`, for a TPSA package to define (if it supports this)."
+"""
+    init_static_tps(::Type{I}, ::Type{N}, ::Val{init})
+    init_static_tps_type(::Type{I}, ::Type{N}, ::Val{init})
+
+`init_tps(N, Val(init))` and `init_tps_type(N, Val(init))` for an `init` of type `I`, for a TPSA 
+package to define for its type `I` (if it has TPS types that contain the definition).
+"""
 function init_static_tps end
-"`init_tps_type(N, Val(init))`, for a TPSA package to define (if it supports this)."
 function init_static_tps_type end
+@doc (@doc init_static_tps) init_static_tps_type
 
 "Returns the number of variables of the TPSA. `t` is a TPS or an `init`."
 ndiffs(t) = ndiffs(getinit(t))

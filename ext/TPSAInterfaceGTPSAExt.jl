@@ -1,18 +1,22 @@
 module TPSAInterfaceGTPSAExt
 import TPSAInterface as TI
-using GTPSA: GTPSA, Descriptor, TPS
+using GTPSA: GTPSA, Descriptor, TPS, TPS64, ComplexTPS64
 
-TI.is_tps(::Type{<:TPS}) = true
+TI.is_tps(::Type{<:TPS}) = TI.IsTPS()
 TI.numtype(::Type{T}) where {T<:TPS} = GTPSA.numtype(T)
 
 # The init is the Descriptor, or Val(Descriptor) for static Descriptor resolution
 TI.getinit(t::TPS{GTPSA.Dynamic}) = GTPSA.getdesc(t)
 TI.getinit(::TPS{D}) where {D} = Val(D)
 
-TI.init_tps(::Type{N}, d::Descriptor) where {N} = GTPSA.tpstype(N, GTPSA.Dynamic)(d)
-TI.init_tps_type(::Type{N}, ::Descriptor) where {N} = GTPSA.tpstype(N, GTPSA.Dynamic)
-TI.init_static_tps(::Type{N}, d::Descriptor) where {N} = GTPSA.tpstype(N, d)()
-TI.init_static_tps_type(::Type{N}, d::Descriptor) where {N} = GTPSA.tpstype(N, d)
+for (N, T) in ((:Float64, :TPS64), (:ComplexF64, :ComplexTPS64))
+@eval begin
+TI.init_tps(::Type{$N}, d::Descriptor) = $T{GTPSA.Dynamic}(d)
+TI.init_tps_type(::Type{$N}, ::Descriptor) = $T{GTPSA.Dynamic}
+TI.init_static_tps(::Type{Descriptor}, ::Type{$N}, ::Val{D}) where {D} = $T{D}()
+TI.init_static_tps_type(::Type{Descriptor}, ::Type{$N}, ::Val{D}) where {D} = $T{D}
+end
+end
 
 TI.ndiffs(d::Descriptor) = Int(GTPSA.numnn(d))
 TI.maxord(d::Descriptor) = Int(unsafe_load(d.desc).mo)

@@ -31,16 +31,18 @@ generic(f, args...) = invoke(f, Tuple{map(_->Any, args)...}, args...)
 
 ds = (Descriptor(3, 4), Descriptor(2, 1), Descriptor(2, 3; np=2, po=2), Descriptor(3, 3; np=1, no=[3,1,2,1]))
 
+f(x) = f(TI.is_tps(x), x)
+f(::TI.IsTPS, x) = "TPS"
+f(::TI.IsNotTPS, x) = 1
+
 @testset "Types" begin
-  @test TI.is_tps(TPS64(ds[1])) && TI.is_tps(ComplexTPS64{ds[1]}) && TI.is_tps(TPS64)
-  @test !TI.is_tps(1.0) && !TI.is_tps(Float64) && !TI.is_tps("a") && !TI.is_tps(Number) && !TI.is_tps(Any)
+  @test TI.is_tps(TPS64(ds[1])) == TI.is_tps(ComplexTPS64{ds[1]}) == TI.is_tps(TPS64) == TI.IsTPS()
+  @test all(x->TI.is_tps(x) == TI.IsNotTPS(), (1.0, Float64, "a", Number, Any))
   @test TI.numtype(1f0) == Float32 && TI.numtype(ComplexTPS64) == ComplexF64
   @test TI.scalar(2.0) == 2 && TI.norm_tps(3+4im) == 5
-  # The branch is removed by the compiler
-  f(x) = TI.is_tps(x) ? "TPS" : 1
-  g(::Type{T}) where {T} = TI.is_tps(T) ? "TPS" : 1
+  # The method is chosen by the type
   @test Base.return_types(f, (Float64,)) == [Int] && Base.return_types(f, (TPS64{GTPSA.Dynamic},)) == [String]
-  @test Base.return_types(g, (Type{Float64},)) == [Int] && Base.return_types(g, (Type{TPS64{ds[1]}},)) == [String]
+  @test Base.return_types(f, (Type{Float64},)) == [Int] && Base.return_types(f, (Type{TPS64{ds[1]}},)) == [String]
 end
 
 @testset "TPSA definitions" begin
