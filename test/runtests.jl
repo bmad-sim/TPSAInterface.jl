@@ -50,12 +50,12 @@ end
   for d in ds, init in (d, Val(d))
     @test TI.ndiffs(init) == GTPSA.numnn(d) && TI.nmonos(init) == numcoefs(TPS64(d))
     ms = monomials(init)
-    @test TI.maxord(init) == maximum(sum, ms)
+    @test TI.totalord(init) == maximum(sum, ms)
     @test [TI.maxord(init, i) for i in 1:TI.ndiffs(init)] == [maximum(m->m[i], ms) for i in 1:TI.ndiffs(init)]
     @test_throws ErrorException TI.maxord(init, 0)
     @test_throws ErrorException TI.maxord(init, TI.ndiffs(init)+1)
     @test allunique(ms) && length(ms) == TI.nmonos(init)
-    for m in Iterators.product(ntuple(_->0:TI.maxord(d)+1, TI.ndiffs(d))...)
+    for m in Iterators.product(ntuple(_->0:TI.totalord(d)+1, TI.ndiffs(d))...)
       @test TI.isvalidm(init, m) == (collect(m) in ms)
     end
     @test !TI.isvalidm(init, zeros(Int, TI.ndiffs(d)+1))
@@ -64,8 +64,8 @@ end
       @test all(iszero, coefs(t)) && TI.numtype(t) == TI.numtype(typeof(t)) == N
       @test (@inferred TI.init_tps_type(N, init)) == typeof(t) && isconcretetype(typeof(t))
       @test TI.getinit(t) === init && typeof(@inferred TI.init_tps(N, TI.getinit(t))) == typeof(t)
-      @test TI.ndiffs(t) == TI.ndiffs(init) && TI.maxord(t) == TI.maxord(init) && TI.nmonos(t) == TI.nmonos(init)
-      @test TI.maxord(t, 2) == TI.maxord(init, 2) && TI.isvalidm(t, [1]) && !TI.isvalidm(t, [TI.maxord(t)+1])
+      @test TI.ndiffs(t) == TI.ndiffs(init) && TI.totalord(t) == TI.totalord(init) && TI.nmonos(t) == TI.nmonos(init)
+      @test TI.maxord(t, 2) == TI.maxord(init, 2) && TI.isvalidm(t, [1]) && !TI.isvalidm(t, [TI.totalord(t)+1])
       @test TI.getm(TI.mono(N, init, 2), (0,1)) == 1 && same(TI.mono(N, init, 2), TI.mono(N, init, [0,1]))
     end
     @test TI.mono(init, 1) isa TI.init_tps_type(Float64, init)
@@ -127,7 +127,7 @@ end
         @test same(TI.par(t, orders), ref) && same(generic(TI.par!, rnd(N, init), t, orders), ref)
       end
     end
-    for i in 1:nn, n in 0:TI.maxord(t)+1
+    for i in 1:nn, n in 0:TI.totalord(t)+1
       ref = zero(t); refd = zero(t)
       for (m, v) in zip(ms, coefs(t))
         mi = copy(m); mi[i] += n
@@ -149,7 +149,7 @@ end
       @test same(TI.cutvar(t, i), ref) && same(TI.cutvar!(rnd(N, init), t, i), ref)
       # the terms of a derivative or quotient that the truncation of t does not change
       @test same(TI.cutvar(TI.deriv(t, i), i), TI.deriv(t, i)) && same(TI.cutvar(TI.divvar(t, i), i), TI.divvar(t, i))
-      TI.nmonos(t) == binomial(nn + TI.maxord(t), nn) && @test same(TI.cutvar(t, i), TI.cutord(t, TI.maxord(t)))
+      TI.nmonos(t) == binomial(nn + TI.totalord(t), nn) && @test same(TI.cutvar(t, i), TI.cutord(t, TI.totalord(t)))
     end
     # a constant has no factor x₁: the quotient is 0
     @test all(iszero, coefs(TI.divvar(0*t + 2, 1))) && same(TI.divvar(0*t + 2, 1, 0), 0*t + 2)
@@ -158,7 +158,7 @@ end
                (o, x)->generic(TI.slice!, o, x, (1,)), (o, x)->generic(TI.par!, o, t+0, zeros(Int, nn+1)))
       @test_throws ErrorException f!(t, t)
     end
-    for o in -2:TI.maxord(t)+1
+    for o in -2:TI.totalord(t)+1
       o >= 0 && @test coefs(TI.getord(t, o)) == [sum(m) == o ? v : 0 for (m, v) in zip(ms, coefs(t))]
       @test coefs(TI.cutord(t, o)) == [(o > 0 ? sum(m) < o : sum(m) > -o) ? v : 0 for (m, v) in zip(ms, coefs(t))]
     end

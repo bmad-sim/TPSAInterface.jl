@@ -19,7 +19,7 @@ end
 end
 
 TI.ndiffs(d::Descriptor) = Int(GTPSA.numnn(d))
-TI.maxord(d::Descriptor) = Int(unsafe_load(d.desc).mo)
+TI.totalord(d::Descriptor) = Int(unsafe_load(d.desc).mo)
 function TI.maxord(d::Descriptor, i::Integer)
   1 <= i <= TI.ndiffs(d) || error("Invalid variable $i")
   return Int(unsafe_load(unsafe_load(d.desc).no, i))

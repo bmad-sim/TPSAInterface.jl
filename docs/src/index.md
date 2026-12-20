@@ -12,7 +12,7 @@ TPSAInterface
 
 Write a package extension that defines these functions for the types of the package:
 
-- `is_tps`, `numtype`, `getinit`, `init_tps`, `init_tps_type`, `ndiffs`, `maxord`, `nmonos`, `isvalidm`
+- `is_tps`, `numtype`, `getinit`, `init_tps`, `init_tps_type`, `ndiffs`, `totalord`, `maxord`, `nmonos`, `isvalidm`
 - `scalar`, `geti`, `seti!`, `getm`, `setm!`, `clear!`, `cycle!`, `copy_tps!`, `norm_tps`
 - `getord!`, `cutord!`, `add!`, `sub!`, `mul!`, `div!`, `pow!`, `deriv!`, `compose!`, `inv!`, `pinv!`, `fgrad!`, `liebra!`
 - `sincu`, `sinhcu`, `asincu`, `sincosq`

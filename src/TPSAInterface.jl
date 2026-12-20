@@ -44,8 +44,8 @@ numtype(::Type{T}) where {T<:Number} = T
     getinit(t)
 
 Returns the definition of the TPSA of the TPS `t`, for `init_tps`, `init_tps_type`, `ndiffs`, 
-`maxord`, `nmonos`, `isvalidm` and `mono`. It is an object of the TPSA package. For any such 
-`init`, `Val(init)` is the same TPSA, but known to the compiler: packages with TPS types that 
+`totalord`, `maxord`, `nmonos`, `isvalidm` and `mono`. It is an object of the TPSA package. For any 
+such `init`, `Val(init)` is the same TPSA, but known to the compiler: packages with TPS types that 
 contain the definition use these types for it.
 
 Two TPSs have the same TPSA if their `getinit` are equal.
@@ -85,14 +85,20 @@ ndiffs(t) = ndiffs(getinit(t))
 ndiffs(::Val{init}) where {init} = ndiffs(init)
 
 """
-    maxord(t)
+    totalord(t)
+
+Returns the maximum total order of the monomials of the TPSA. `t` is a TPS or an `init`. `maxord` is 
+the maximum order in one variable.
+"""
+totalord(t) = totalord(getinit(t))
+totalord(::Val{init}) where {init} = totalord(init)
+
+"""
     maxord(t, i::Integer)
 
-Returns the maximum order of the monomials of the TPSA, or the maximum order in the `i`-th 
-variable. `t` is a TPS or an `init`.
+Returns the maximum order in the `i`-th variable of the monomials of the TPSA. `t` is a TPS or an 
+`init`.
 """
-maxord(t) = maxord(getinit(t))
-maxord(::Val{init}) where {init} = maxord(init)
 maxord(t, i::Integer) = maxord(getinit(t), i)
 maxord(::Val{init}, i::Integer) where {init} = maxord(init, i)
 
@@ -278,7 +284,7 @@ function mulvar!(out, t, i::Integer, n::Integer=1)
   n >= 0 || error("The power must not be negative, received $n")
   clear!(out)
   foreach_term(t) do mono, v
-    mono[i] + n <= maxord(t) || return
+    mono[i] + n <= totalord(t) || return
     mono[i] += n
     trysetm!(out, v, mono)
     return
@@ -318,7 +324,7 @@ divvar(t, i::Integer, n::Integer=1) = divvar!(zero(t), t, i, n)
 The TPS `t` without the terms whose product with the `i`-th variable is not in the TPSA. These are 
 the terms that a quotient by this variable (`divvar`) or a derivative (`deriv`) of a truncated 
 series, or a function of it, does not have or has incomplete. If all monomials up to the order 
-`maxord(t)` are in the TPSA, it is `cutord(t, maxord(t))`, else (e.g. for a lower order of some 
+`totalord(t)` are in the TPSA, it is `cutord(t, totalord(t))`, else (e.g. for a lower order of some 
 variables) `cutord` is not enough. `out` cannot be `t`.
 """
 function cutvar!(out, t, i::Integer)
