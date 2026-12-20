@@ -44,7 +44,7 @@ numtype(::Type{T}) where {T<:Number} = T
     getinit(t)
 
 Returns the definition of the TPSA of the TPS `t`, for `init_tps`, `init_tps_type`, `ndiffs`, 
-`totalord`, `nmonos`, `isvalidm` and `mono`. It is an object of the TPSA package. For any 
+`totalorder`, `nmonos`, `isvalidm` and `mono`. It is an object of the TPSA package. For any 
 such `init`, `Val(init)` is the same TPSA, but known to the compiler: packages with TPS types that 
 contain the definition use these types for it.
 
@@ -85,13 +85,13 @@ ndiffs(t) = ndiffs(getinit(t))
 ndiffs(::Val{init}) where {init} = ndiffs(init)
 
 """
-    totalord(t)
+    totalorder(t)
 
 Returns the maximum total order of the monomials of the TPSA. `t` is a TPS or an `init`. The TPSA 
 does not need to have all monomials up to this order, see `isvalidm`.
 """
-totalord(t) = totalord(getinit(t))
-totalord(::Val{init}) where {init} = totalord(init)
+totalorder(t) = totalorder(getinit(t))
+totalorder(::Val{init}) where {init} = totalorder(init)
 
 "Returns the number of monomial coefficients of the TPSA. `t` is a TPS or an `init`."
 nmonos(t) = nmonos(getinit(t))
@@ -275,7 +275,7 @@ function mulvar!(out, t, i::Integer, n::Integer=1)
   n >= 0 || error("The power must not be negative, received $n")
   clear!(out)
   foreach_term(t) do mono, v
-    mono[i] + n <= totalord(t) || return
+    mono[i] + n <= totalorder(t) || return
     mono[i] += n
     trysetm!(out, v, mono)
     return
@@ -315,7 +315,7 @@ divvar(t, i::Integer, n::Integer=1) = divvar!(zero(t), t, i, n)
 The TPS `t` without the terms whose product with the `i`-th variable is not in the TPSA. These are 
 the terms that a quotient by this variable (`divvar`) or a derivative (`deriv`) of a truncated 
 series, or a function of it, does not have or has incomplete. If all monomials up to the order 
-`totalord(t)` are in the TPSA, it is `cutord(t, totalord(t))`, else (e.g. for a lower order of some 
+`totalorder(t)` are in the TPSA, it is `cutord(t, totalorder(t))`, else (e.g. for a lower order of some 
 variables) `cutord` is not enough. `out` cannot be `t`.
 """
 function cutvar!(out, t, i::Integer)

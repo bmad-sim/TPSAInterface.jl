@@ -19,7 +19,7 @@ end
 end
 
 TI.ndiffs(d::Descriptor) = Int(GTPSA.numnn(d))
-TI.totalord(d::Descriptor) = Int(unsafe_load(d.desc).mo)
+TI.totalorder(d::Descriptor) = GTPSA.totalorder(d)
 TI.nmonos(d::Descriptor) = Int(unsafe_load(d.desc).nc)
 function TI.isvalidm(d::Descriptor, mono)
   m = mono isa Vector{UInt8} ? mono : UInt8[o for o in mono]
