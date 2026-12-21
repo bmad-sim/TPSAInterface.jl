@@ -213,7 +213,7 @@ end
     F, H = m1[1:2], m2[1:2]
     G = TI.liebra!(zero(F), F, H)
     lb = [TI.fgrad!(zero(x[1]), F, H[i]) - TI.fgrad!(zero(x[1]), H, F[i]) for i in 1:2]
-    @test all(TI.norm_tps.(G .- lb) .< 1e-12) || all(TI.norm_tps.(G .+ lb) .< 1e-12)
+    @test all(TI.norm_tps.(G .- lb) .< 1e-12) && sum(TI.norm_tps.(lb)) > 1  # (the sign)
     c = cps(F); @test same(TI.liebra!(c, c, H), G)
     c = cps(H); @test same(TI.liebra!(c, F, c), G)
   end

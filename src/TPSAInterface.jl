@@ -444,7 +444,12 @@ function pinv! end
 "Sets the TPS `g` to `F⋅∇h`, with a vector of TPSs `F` and a TPS `h`: `fgrad!(g, F, h)`."
 function fgrad! end
 
-"`liebra!(G, F, H)`: sets `G` to the Lie bracket of the Hamiltonian vector fields `F` and `H`."
+"""
+    liebra!(G, F, H)
+
+Sets `G` to the Lie bracket of the vector fields `F` and `H` (vectors of TPSs): 
+`Gᵢ = F⋅∇Hᵢ - H⋅∇Fᵢ`, so that `G⋅∇` is the commutator `F⋅∇ H⋅∇ - H⋅∇ F⋅∇`.
+"""
 function liebra! end
 
 end
