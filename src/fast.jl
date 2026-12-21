@@ -92,8 +92,15 @@ fast_restore!(::Nothing) = nothing
 # --- The macros ---
 # (The expressions given to these functions are escaped by the macro once at the end)
 
-isfastcall(ex) = ex isa Expr && ex.head == :call && ex.args[1] isa Symbol &&
-  ex.args[1] in FAST_FUNCTIONS && length(ex.args) >= 2 &&
+# The name of the called function: f, M.f (any qualification, e.g. Base.sin or a module imported
+# under another name) or a GlobalRef; nothing for anything else
+fastname(f::Symbol) = f
+fastname(f::GlobalRef) = f.name
+fastname(f) = Meta.isexpr(f, :., 2) && f.args[2] isa QuoteNode && f.args[2].value isa Symbol ?
+  f.args[2].value : nothing
+
+isfastcall(ex) = ex isa Expr && ex.head == :call && fastname(ex.args[1]) in FAST_FUNCTIONS &&
+  length(ex.args) >= 2 &&
   !any(a -> a isa Expr && a.head in (:..., :parameters, :kw), @view ex.args[2:end])
 
 isliteral(x) = x isa Number || x isa QuoteNode || x isa AbstractString || x isa AbstractChar
@@ -140,7 +147,7 @@ function split_leaves!(leaves, ex)
       push!(fargs, q)
     end
     plain = Expr(:call, f, args...)
-    if f in (:+, :*) && length(fargs) > 2  # as Julia: from the left
+    if fastname(f) in (:+, :*) && length(fargs) > 2  # as Julia: from the left
       fex = Expr(:call, fast, f, fargs[1], fargs[2])
       for a in @view fargs[3:end]
         fex = Expr(:call, fast, f, fex, a)
@@ -192,7 +199,7 @@ function fast_expr(ex, lhs=nothing)
       $result
     catch
       $fast_restore!($state)
-      rethrow()
+      $rethrow()
     end
   end
   trait = isnothing(lhs) ? Expr(:call, any_tps, syms...) : Expr(:call, is_tps, l)
@@ -256,7 +263,9 @@ result is a new TPS. For any other type it is the expression as written, with th
 evaluated first.
 
 The operations are `+`, `-`, `*`, `/`, `^` and the functions of `TPSAInterface.FAST_FUNCTIONS` (as
-they are called where the macro is used). Everything else (variables, indexing, literals, calls
+they are called where the macro is used, also qualified: `Base.sin(x)`, `M.sincu(x)` for a module
+imported as `M`). The expansion refers to this package's own functions as objects, so the macro
+works with any way of importing it. Everything else (variables, indexing, literals, calls
 of other functions, broadcasts, conditionals) is a leaf: the leaves are evaluated first, from left
 to right, for any type, and then the operations, with the temporaries if one of the leaves is a TPS
 (decided by the types, so for other types only the expression as written is compiled). So only a

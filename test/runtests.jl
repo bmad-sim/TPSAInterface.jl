@@ -461,6 +461,63 @@ fobj!(b, a) = (@FastTPSA! b.v[end-1] += a*a; b)
   @test GTPSA.checktemps(d)
 end
 
+# @FastTPSA in modules that import it in other ways, or define names the expansion could use
+fimp(x) = x*x + sin(x)*x/3 - sqrt(1 + x)
+module ImportAs
+  import TPSAInterface as Matt
+  f(x) = Matt.@FastTPSA x*x + sin(x)*x/3 - sqrt(1 + x)
+  g(x) = Matt.@FastTPSA x*x + Matt.sincu(x) + Base.sin(x)*Base.:+(x, 1, x)
+  bad(x) = Matt.@FastTPSA x*x + log(x - Matt.scalar(x)) + 1
+end
+module OnlyMacro
+  using TPSAInterface: @FastTPSA
+  f(x) = @FastTPSA x*x + sin(x)*x/3 - sqrt(1 + x)
+end
+module FromGTPSA
+  using GTPSA: @FastTPSA, @FastGTPSA
+  f(x) = @FastTPSA x*x + sin(x)*x/3 - sqrt(1 + x)
+  f2(x) = @FastGTPSA x*x + sin(x)*x/3 - sqrt(1 + x)
+end
+module Captures
+  import TPSAInterface as T
+  fast(a...) = error("fast"); fast_value(a) = error("fast_value"); fast_result(a) = error("fast_result")
+  is_tps(a) = error("is_tps"); any_tps(a...) = error("any_tps"); pick_tps(a...) = error("pick_tps")
+  fast_tps_state(a) = error("fast_tps_state"); fast_restore!(a) = error("fast_restore!")
+  fast_into!(a...) = error("fast_into!"); rethrow() = error("rethrow"); const IsTPS = Nothing
+  f(x) = T.@FastTPSA x*x + sin(x)*x/3 - sqrt(1 + x)
+  bad(x) = T.@FastTPSA x*x + log(x - T.scalar(x)) + 1
+  inplace!(y, x) = (T.@FastTPSA! y = x*x + sin(x)*x/3 - sqrt(1 + x); y)
+end
+baremodule Bare
+  using Base: sin, sqrt, log, +, -, *, /
+  import TPSAInterface as T
+  f(x) = T.@FastTPSA x*x + sin(x)*x/3 - sqrt(1 + x)
+  bad(x) = T.@FastTPSA x*x + log(x - T.scalar(x)) + 1
+end
+
+@testset "@FastTPSA with any way of importing it" begin
+  d = Descriptor(2, 3)
+  x = rnd(Float64, d) + 0.5
+  for f in (ImportAs.f, OnlyMacro.f, FromGTPSA.f, FromGTPSA.f2, Captures.f, Bare.f)
+    @test same(f(x), fimp(x)) && GTPSA.checktemps(d)
+    @test f(0.3) === fimp(0.3) && f(0.3f0) === fimp(0.3f0)
+  end
+  # (each called directly: a call through the loop variable allocates on Julia 1.10)
+  @test allocs(ImportAs.f, x) == allocs(OnlyMacro.f, x) == allocs(FromGTPSA.f, x) ==
+    allocs(FromGTPSA.f2, x) == allocs(Captures.f, x) == allocs(Bare.f, x) == allocs(zero, x)
+  # Qualified operations use the temporaries too
+  @test same(ImportAs.g(x), x*x + sincu(x) + sin(x)*(x + 1 + x)) && GTPSA.checktemps(d)
+  @test allocs(ImportAs.g, x) == allocs(zero, x)
+  @test ImportAs.g(0.3) === 0.3*0.3 + TI.sincu(0.3) + sin(0.3)*(0.3 + 1 + 0.3)
+  # The exception is rethrown and the temporaries are given back
+  for b in (ImportAs.bad, Captures.bad, Bare.bad)
+    @test_throws GTPSA.GTPSAError b(x)
+    @test GTPSA.checktemps(d)
+  end
+  y = zero(x)
+  @test Captures.inplace!(y, x) === y && same(y, fimp(x)) && GTPSA.checktemps(d)
+end
+
 @testset "exp2, exp10, expm1, log2, log1p, cbrt, sinpi, cospi of AbstractTPS" begin
   co(t) = [t[i] for i in 0:GTPSA.numcoefs(t)-1]
   err(a, b) = maximum(abs, co(a) .- co(b))/max(1, maximum(abs, co(b)))
