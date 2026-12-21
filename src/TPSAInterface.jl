@@ -1,6 +1,7 @@
 """
-Interface to Truncated Power Series Algebra (TPSA) packages. Each package is a package extension 
-that defines the functions below for its types.
+Interface to Truncated Power Series Algebra (TPSA) packages. A TPSA package depends on this one,
+makes its TPS types subtypes of `AbstractRealTPS` and `AbstractComplexTPS`, and defines the 
+functions below for them (see "Implementing the interface" in the documentation).
 
 The TPSs of a TPSA are truncated power series in `ndiffs` differentials x₁, x₂, ..., all on the
 same footing (some packages distinguish variables and parameters, this interface does not). A
@@ -26,9 +27,25 @@ be one of the inputs if not stated otherwise.
 """
 module TPSAInterface
 import LinearAlgebra: norm
-export @FastTPSA, @FastTPSA!
+export @FastTPSA, @FastTPSA!, AbstractTPS, AbstractRealTPS, AbstractComplexTPS
 
 # --- Types ---
+"""
+    AbstractRealTPS <: Real
+    AbstractComplexTPS <: Number
+    AbstractTPS = Union{AbstractRealTPS,AbstractComplexTPS}
+
+Supertypes of the TPS types of TPSA packages: methods written with the functions of this interface 
+for them work for any TPSA package. A real TPS is a `Real` (it compares, e.g. for `max`, as a 
+Dual number of ForwardDiff: by its coefficients in order); its coefficients have the number type 
+`numtype`, which may be e.g. `Float32` or a SIMD vector.
+"""
+abstract type AbstractRealTPS <: Real end
+abstract type AbstractComplexTPS <: Number end
+const AbstractTPS = Union{AbstractRealTPS,AbstractComplexTPS}
+@doc (@doc AbstractRealTPS) AbstractComplexTPS
+@doc (@doc AbstractRealTPS) AbstractTPS
+
 "Trait of TPSs, see `is_tps`."
 struct IsTPS end
 "Trait of everything that is not a TPS, see `is_tps`."
@@ -45,10 +62,12 @@ method for TPSs:
     f(::IsTPS, x) = ...
     f(::IsNotTPS, x) = ...
 
-A TPSA package defines `is_tps(::Type{<:ItsTPS}) = IsTPS()`.
+It is `IsTPS()` for the subtypes of `AbstractTPS`; a TPS type that is not one defines 
+`is_tps(::Type{<:ItsTPS}) = IsTPS()`.
 """
 is_tps(x) = is_tps(typeof(x))
 is_tps(::Type) = IsNotTPS()
+is_tps(::Type{<:AbstractTPS}) = IsTPS()
 
 "Returns the number type of the coefficients of a TPS (or TPS type), or the type of a number."
 numtype(t::Number) = numtype(typeof(t))

@@ -21,7 +21,9 @@ const FAST_FUNCTIONS = Set{Symbol}([:+, :-, :*, :/, :^,
   :sqrt, :exp, :log, :log10, :sin, :cos, :tan, :cot, :sec, :csc, :sinh, :cosh, :tanh, :coth,
   :sech, :csch, :asin, :acos, :atan, :acot, :asec, :acsc, :asinh, :acosh, :atanh, :acoth, :asech,
   :acsch, :sinc, :sincu, :sinhc, :sinhcu, :asinc, :asincu, :asinhc, :asinhcu, :erf, :erfc, :erfcx,
-  :erfi, :inv, :abs, :conj, :real, :imag, :angle, :complex, :zero, :one])
+  :erfi, :inv, :abs, :conj, :real, :imag, :angle, :complex, :zero, :one, :norm, :norm_tps,
+  # (GTPSA's, which @FastGTPSA had: a package without them calls them as they are)
+  :unit, :rect, :polar, :normTPS])
 
 """
     fast(f, args...)
