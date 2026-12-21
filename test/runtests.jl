@@ -504,3 +504,34 @@ end
   @test isapprox(t + 1e-12, 1.0) && isapprox(t + 1e-12, t) && !isapprox(t + 1e-6, 1.0)
   @test isapprox(1.0 + 1e-12, 1.0) && !isapprox(1.0 + 1e-6, 1.0)
 end
+
+@testset "sincu, sinhcu, asincu: numbers, and the generic method for TPSs" begin
+  # Numbers against BigFloat, within 2 eps
+  ref(g, x) = iszero(x) ? one(x) : g(x)/x
+  xs = (0.0, 1e-8, -0.05, 0.0999, 0.1, 0.3, -1.0, 2.5, 10.0)
+  for (f, g, xs) in ((TI.sincu, sin, xs), (TI.sinhcu, sinh, xs),
+                     (TI.asincu, asin, (0.0, 1e-8, -0.03, 0.0499, 0.05, 0.3, -0.7, 0.99)))
+    for T in (Float64, Float32), x in xs
+      r = ref(g, big(T(x)))
+      @test f(T(x)) isa T && abs(f(T(x)) - r) <= 2*eps(T)*abs(r)
+    end
+    for z in (0.03 + 0.02im, 0.6 - 0.3im)
+      @test f(z) isa ComplexF64 && abs(f(z) - g(z)/z) <= 4*eps()*abs(f(z))
+    end
+  end
+  # The generic method for TPSs against GTPSA's, real and complex, with scalar parts on both sides
+  # of the thresholds
+  d = Descriptor(2, 6)
+  x = vars(d)
+  rel(a, b) = maximum(abs, coefs(a) .- coefs(b))/maximum(abs, coefs(b))
+  s1 = (0.0, 1e-8, 0.3, -0.99, 1.0, 2.5)
+  for (f, ss) in ((TI.sincu, s1), (TI.sinhcu, s1), (TI.asincu, (0.0, 1e-8, 0.3, -0.49, 0.5, 0.8)))
+    for s in ss, c in (1.0, 1.0 + 0.5im)
+      t = s + c*(x[1] + 0.5*x[2] - 0.2*x[1]*x[2])
+      @test rel(invoke(f, Tuple{TI.AbstractTPS}, t), f(t)) < 1e-13
+    end
+  end
+  # (control: the quotient where the series is summed loses the higher orders)
+  t = 1e-8 + x[1]
+  @test rel(sin(t)/t, TI.sincu(t)) > 1e-3
+end

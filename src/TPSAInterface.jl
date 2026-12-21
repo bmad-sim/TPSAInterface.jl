@@ -431,12 +431,60 @@ function deriv! end
 deriv(t, i) = deriv!(zero(t), t, i)
 @doc (@doc deriv!) deriv
 
-"`sin(x)/x` of a TPS."
-function sincu end
-"`sinh(x)/x` of a TPS."
-function sinhcu end
-"`asin(x)/x` of a TPS."
-function asincu end
+"""
+    sincu(x)
+    sinhcu(x)
+    asincu(x)
+
+`sin(x)/x`, `sinh(x)/x` and `asin(x)/x` of a number or a TPS, accurate near 0. For a number a Taylor
+series near 0 (`|x| < 1/10`, for `asincu` `1/20`), whose derivatives (e.g. of dual numbers) stay
+accurate where those of the quotient cancel. For a TPS the generic method sums the power series of
+the TPS if its scalar part is small (`|s| < 1`, for `asincu` `1/2`), else divides; a TPSA package
+may define faster methods.
+"""
+function sincu(x::Number)
+  # Taylor series through x^8 for |x| < 0.1: its error x^10/39916800 is below eps(Float64)/2
+  x2 = x*x
+  s = 1 - x2/6*(1 - x2/20*(1 - x2/42*(1 - x2/72)))
+  abs(x) < one(real(x))/10 && return s
+  return sin(x)/x
+end
+function sinhcu(x::Number)
+  # Taylor series through x^8 for |x| < 0.1, as in sincu
+  x2 = x*x
+  s = 1 + x2/6*(1 + x2/20*(1 + x2/42*(1 + x2/72)))
+  abs(x) < one(real(x))/10 && return s
+  return sinh(x)/x
+end
+function asincu(x::Number)
+  # Taylor series through x^12 for |x| < 0.05 (coefficients c_{k+1} = c_k (2k+1)^2/((2k+2)(2k+3))):
+  # its error 0.014 x^14 is below eps(Float64)/2
+  x2 = x*x
+  s = 1 + x2/6*(1 + 9*x2/20*(1 + 25*x2/42*(1 + 49*x2/72*(1 + 81*x2/110*(1 + 121*x2/156)))))
+  abs(x) < one(real(x))/20 && return s
+  return asin(x)/x
+end
+sincu(t::AbstractTPS) = abs(scalar(t)) < 1 ? even_series(t, k -> -1/((2k + 2)*(2k + 3))) : sin(t)/t
+sinhcu(t::AbstractTPS) = abs(scalar(t)) < 1 ? even_series(t, k -> 1/((2k + 2)*(2k + 3))) : sinh(t)/t
+asincu(t::AbstractTPS) =
+  abs(scalar(t)) < 1/2 ? even_series(t, k -> (2k + 1)^2/((2k + 2)*(2k + 3))) : asin(t)/t
+@doc (@doc sincu) sinhcu
+@doc (@doc sincu) asincu
+
+# The sum of c_k t^(2k), c_0 = 1, c_(k+1) = c_k ratio(k), until a term is below the precision of
+# the coefficients relative to the sum (with a zero scalar part, until the terms are 0)
+function even_series(t, ratio)
+  t2 = t*t
+  term = one(t)
+  s = one(t)
+  tol = eps(real(numtype(t)))
+  for k in 0:1000
+    term = term*t2*ratio(k)
+    s += term
+    norm_tps(term) <= tol*norm_tps(s) && return s
+  end
+  error("The series of a TPS with the scalar part $(scalar(t)) did not converge")
+end
 "`(sin(√x)/√x, cos(√x))` of a TPS."
 function sincosq end
 

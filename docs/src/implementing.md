@@ -84,7 +84,7 @@ output for real inputs).
 | `add!`, `sub!`, `mul!`, `div!`, `pow!` | `(t, a, b)`: `t = a op b`, `a`, `b` TPSs or numbers (at least one TPS) |
 | `getord!(t, t1, ord)`, `cutord!(t, t1, ord)` | the terms of order `ord`; without those of order `ord` and above (or `abs(ord)` and below for `ord <= 0`) |
 | `deriv!(t, t1, i)` | the derivative with respect to differential `i` |
-| `sincu`, `sinhcu`, `asincu`, `sincosq` | `sin(x)/x`, `sinh(x)/x`, `asin(x)/x`, `(sin(√x)/√x, cos(√x))` of a TPS |
+| `sincosq` | `(sin(√x)/√x, cos(√x))` of a TPS |
 | `compose!(m, m2, m1)` | `m = m2 ∘ m1` (TPSs or vectors of them; `m1` one TPS per differential) |
 | `inv!(m, m1)` | the inverse map, ignoring the scalar part; an error if the linear part is singular |
 | `pminv!(m, m1, vars)` | the partial inverse (solving for the differentials `vars`); an error if their block of the linear part is singular |
@@ -95,7 +95,8 @@ output for real inputs).
 
 These are written with the functions above; define them only if the package has faster ones:
 `trysetm!`, `gradient!`, `jacobian!`, `slice!`, `par!`, `muldiff!`, `divdiff!`, `cutdiff!`,
-`real!`, `imag!`, `mono`, `foreach_term`. The functions without `!` (`slice`, `deriv`, ...) use
+`real!`, `imag!`, `mono`, `foreach_term`, `sincu`, `sinhcu`, `asincu` (also for numbers: `sin(x)/x`,
+`sinh(x)/x`, `asin(x)/x`, accurate near 0). The functions without `!` (`slice`, `deriv`, ...) use
 `zero` of a TPS.
 
 TPSAInterface also defines methods of Base's functions for `AbstractTPS`, written with these
