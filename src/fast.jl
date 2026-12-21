@@ -146,7 +146,10 @@ function split_leaves!(leaves, ex)
       push!(args, p)
       push!(fargs, q)
     end
-    plain = Expr(:call, f, args...)
+    # A sum or product of 5 or more is nested from the left, as Base evaluates it (afoldl, whose
+    # call is not always inlined for SIMD vectors); 3 or 4 matrices are multiplied in the best order
+    nest = fastname(f) in (:+, :*) && length(args) > 4
+    plain = nest ? foldl((x, y) -> Expr(:call, f, x, y), args) : Expr(:call, f, args...)
     if fastname(f) in (:+, :*) && length(fargs) > 2  # as Julia: from the left
       fex = Expr(:call, fast, f, fargs[1], fargs[2])
       for a in @view fargs[3:end]
@@ -260,7 +263,8 @@ end
 Evaluates the expression, or each right hand side of an assignment in the block (also `+=`,
 `-=`, `*=`, `/=`, `^=`), with the temporaries of the TPSA package if it contains a TPS: only the
 result is a new TPS. For any other type it is the expression as written, with the leaves
-evaluated first.
+evaluated first (and sums and products of 5 or more operands nested from the left: the order in
+which Base evaluates them, without the call of its `afoldl`).
 
 The operations are `+`, `-`, `*`, `/`, `^` and the functions of `TPSAInterface.FAST_FUNCTIONS` (as
 they are called where the macro is used, also qualified: `Base.sin(x)`, `M.sincu(x)` for a module

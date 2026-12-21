@@ -496,6 +496,34 @@ baremodule Bare
   bad(x) = T.@FastTPSA x*x + log(x - T.scalar(x)) + 1
 end
 
+# Long sums and products of other types: the operations of Base in the same order, without a call
+# of its afoldl
+struct Op; s::String; end # (the order of the operations)
+Base.:*(a::Op, b::Op) = Op("($(a.s)*$(b.s))")
+Base.:+(a::Op, b::Op) = Op("($(a.s)+$(b.s))")
+l1(a, b, c, d, e) = a*b*c*d*e + b + c + d + e*a*b*c*d*e*a*b
+l2(a, b, c, d, e) = @FastTPSA a*b*c*d*e + b + c + d + e*a*b*c*d*e*a*b
+m1(A, B, C, D) = A*B*C + A*B*C*D
+m2(A, B, C, D) = @FastTPSA A*B*C + A*B*C*D
+# The largest number of operands of a call of + or * in an expression
+noperands(ex) = 0
+noperands(ex::Expr) = max(ex.head == :call && ex.args[1] in (:+, :*) ? length(ex.args) - 1 : 0,
+                          maximum(noperands, ex.args; init=0))
+
+@testset "@FastTPSA: long sums and products" begin
+  @test l2(map(Op, ("a", "b", "c", "d", "e"))...) === l1(map(Op, ("a", "b", "c", "d", "e"))...)
+  for T in (Float64, Float32)
+    x = Tuple(randn(T, 5))
+    @test l2(x...) === l1(x...)
+  end
+  @test noperands(@macroexpand @FastTPSA a*b*c*d*e*f*g*h) == 2
+  @test noperands(@macroexpand @FastTPSA a + b + c + d + e) == 2
+  # (3 and 4 as written: Julia chooses the order of the products of matrices)
+  @test noperands(@macroexpand @FastTPSA a*b*c*d) == 4
+  M = (randn(2, 9), randn(9, 2), randn(2, 9), randn(9, 9))
+  @test m2(M...) == m1(M...)
+end
+
 @testset "@FastTPSA with any way of importing it" begin
   d = Descriptor(2, 3)
   x = rnd(Float64, d)
