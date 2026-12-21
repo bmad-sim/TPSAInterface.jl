@@ -358,6 +358,21 @@ fleaves(x, y) = @FastTPSA leaf(1, x)*leaf(2, y) + leaf(3, x)/(1 + leaf(4, y)^2)
 allocs(f, args...) = (f(args...); @allocations f(args...))
 # An exception in the TPS branch
 fthrow(x) = @FastTPSA x*x + log(x - TI.scalar(x)) + 1
+# A broadcast inside an expression is a leaf (@FastTPSA! still writes into lhs); a broadcasted
+# assignment is as written
+fbc!(out, a, v) = (@FastTPSA! out = a*sum(v .^ 2); out)
+fbc2!(out, a, v) = (@FastTPSA! begin out += sin(a)*maximum(v .+ 1) end; out)
+fbcdot!(w, v, a) = (@FastTPSA! w .= v .* a; w)
+# The parts of lhs are evaluated once, as without the macro
+const calls = Int[]
+nxt() = (push!(calls, 1); length(calls))
+fidx(v, a) = (@FastTPSA v[nxt()] += a; v)
+fidx!(v, a) = (@FastTPSA! v[nxt()] += a; v)
+fset!(v, a) = (@FastTPSA! v[nxt()] = 2*a; v)
+fend!(v, a) = (@FastTPSA! v[end] += a; v)
+fend2!(m, a) = (@FastTPSA! m[end, begin] *= a; m)
+struct Box{T}; v::Vector{T}; end
+fobj!(b, a) = (@FastTPSA! b.v[end-1] += a*a; b)
 
 @testset "@FastTPSA" begin
   # Numbers: the expression as written, also in its machine code
@@ -415,6 +430,35 @@ fthrow(x) = @FastTPSA x*x + log(x - TI.scalar(x)) + 1
   @test order == [1, 2, 3, 4]
   empty!(order); fleaves(1.0, 2.0)
   @test order == [1, 2, 3, 4]
+  # Broadcasts and the left hand sides
+  v = [1.0, 2.0]
+  out = zero(x)
+  @test fbc!(out, x, v) === out && same(out, 5*x) && GTPSA.checktemps(d)
+  out1 = 1 + y
+  @test fbc2!(out1, x, v) === out1 && same(out1, 1 + y + sin(x)*3)
+  @test fbc!(0.0, 2.0, v) == 10.0 && fbc2!(1.0, 2.0, v) == 1 + sin(2.0)*3
+  w = [zero(x), zero(x)]
+  @test fbcdot!(w, v, x) === w && same(w, [x, 2*x])
+  eqv(a, b) = TI.is_tps(a) isa TI.IsTPS ? same(a, b) : isequal(a, b)
+  for z in (x, 0.5)
+    vs = [zero(z) + i for i in 1:3]
+    t1 = vs[1]
+    empty!(calls)
+    @test fidx!(vs, z) === vs && length(calls) == 1 && eqv(vs[1], 1 + z) && vs[2] == 2
+    z isa Number || @test vs[1] === t1
+    empty!(calls)
+    @test fidx(vs, z) === vs && length(calls) == 1 && eqv(vs[1], 1 + 2*z) && vs[2] == 2
+    empty!(calls)
+    @test fset!(vs, z) === vs && length(calls) == 1 && eqv(vs[1], 2*z)
+    t2 = vs[3]
+    @test fend!(vs, z) === vs && eqv(vs[3], 3 + z) && vs[2] == 2
+    z isa Number || @test vs[3] === t2
+    m = [zero(z) + i + 2j for i in 1:2, j in 1:2]
+    @test fend2!(m, z) === m && eqv(m[2, 1], 4*z) && m[1, 1] == 3
+    b = Box(vs)
+    @test fobj!(b, z) === b && eqv(vs[2], 2 + z*z) && vs[1] == 2*z
+  end
+  @test GTPSA.checktemps(d)
 end
 
 @testset "exp2, exp10, expm1, log2, log1p, cbrt, sinpi, cospi of AbstractTPS" begin
@@ -437,4 +481,26 @@ end
   @test log1p(t)[1] ≈ 1/(1 + 1e-10) && expm1(t)[1] ≈ exp(1e-10)
   @test sinpi(1 + x[1])[0] == 0 && sin(pi*(1 + x[1]))[0] != 0 && cospi(0.5 + x[1])[0] == 0
   @test_throws DomainError cbrt(x[1])
+end
+
+@testset "Base functions of AbstractTPS with numbers: NaN, complex numbers, tolerance" begin
+  d = Descriptor(2, 3)
+  x = vars(d)
+  n = NaN + x[1]
+  # A NaN scalar part is the result, as for Base's floating-point numbers
+  for f in (min, max), y in (1.0, 1 + x[2])
+    @test isnan(f(n, y)[0]) && isnan(f(y, n)[0])
+  end
+  @test all(t -> isnan(t[0]), minmax(n, 1.0)) && all(t -> isnan(t[0]), minmax(1.0, n))
+  @test isnan(sign(n)[0]) && sign(0*x[1]) == 0 && sign(2 + x[1]) == 1 && sign(-2 + x[1]) == -1
+  @test min(1 + x[1], 2.0) == 1 + x[1] && max(1 + x[1], 2.0) == 2 && minmax(2.0, 1 + x[1]) == (1 + x[1], 2)
+  # A complex number with a real TPS, as Base for a real number
+  t = 1 + 0*x[1]
+  @test isapprox(t, 1 + 1e-20im) && isapprox(1 + 1e-20im, t) && !isapprox(t, 1 + 1e-3im)
+  @test isapprox(1.0, 1 + 1e-20im) && !isapprox(1.0, 1 + 1e-3im)
+  # The default relative tolerance is that of the coefficients
+  @test Base.rtoldefault(typeof(t)) == Base.rtoldefault(t) == Base.rtoldefault(Float64)
+  @test Base.rtoldefault(typeof(complex(t))) == Base.rtoldefault(Float64)
+  @test isapprox(t + 1e-12, 1.0) && isapprox(t + 1e-12, t) && !isapprox(t + 1e-6, 1.0)
+  @test isapprox(1.0 + 1e-12, 1.0) && !isapprox(1.0 + 1e-6, 1.0)
 end

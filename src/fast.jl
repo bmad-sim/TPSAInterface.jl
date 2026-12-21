@@ -98,10 +98,34 @@ isfastcall(ex) = ex isa Expr && ex.head == :call && ex.args[1] isa Symbol &&
 
 isliteral(x) = x isa Number || x isa QuoteNode || x isa AbstractString || x isa AbstractChar
 
-isdotted(x::Symbol) = (s = string(x); length(s) > 1 && s[1] == '.')
-isdotted(x::Expr) = isdotted(x.head) || (x.head == :. && Meta.isexpr(x.args[end], :tuple)) ||
-                    any(isdotted, x.args)
-isdotted(x) = false
+# lhs with its object, or its array and indices, bound to new symbols in binds, so that they are
+# evaluated once where lhs is read and written (as Julia lowers a[i] += x)
+function bind_lhs!(binds, lhs)
+  if Meta.isexpr(lhs, :ref)
+    a = bind_value!(binds, lhs.args[1])
+    n = length(lhs.args) - 1
+    idx = map(enumerate(lhs.args[2:end])) do (k, i)
+      Meta.isexpr(i, :...) && return Expr(:..., bind_value!(binds, replace_end(i.args[1], a, k, n)))
+      return bind_value!(binds, replace_end(i, a, k, n))
+    end
+    return Expr(:ref, a, idx...)
+  elseif Meta.isexpr(lhs, :.) && lhs.args[2] isa QuoteNode
+    return Expr(:., bind_value!(binds, lhs.args[1]), lhs.args[2])
+  end
+  return lhs
+end
+
+bind_value!(binds, x::Expr) = (s = gensym("lhs"); push!(binds, Expr(:(=), s, x)); s)
+bind_value!(binds, x) = x
+
+# end and begin in the index k of n of the array a, as Julia lowers them (not those of a nested
+# indexing)
+function replace_end(x, a, k, n)
+  x === :end && return n == 1 ? Expr(:call, lastindex, a) : Expr(:call, lastindex, a, k)
+  x === :begin && return n == 1 ? Expr(:call, firstindex, a) : Expr(:call, firstindex, a, k)
+  (x isa Expr && x.head != :ref) || return x
+  return Expr(x.head, map(y -> replace_end(y, a, k, n), x.args)...)
+end
 
 # The expression as written with the leaves replaced by symbols (pushed to leaves as
 # symbol => leaf), and the expression with the operations as calls of fast
@@ -137,7 +161,7 @@ end
 # The expansion of the expression ex, or for @FastTPSA! of the assignment lhs = ex (into the TPS
 # of lhs, if it is one; for other types the assignment as written)
 function fast_expr(ex, lhs=nothing)
-  isop = isfastcall(ex) && !isdotted(ex)
+  isop = isfastcall(ex)
   isnothing(lhs) && !isop && return ex
   leaves = Pair{Symbol,Any}[]
   if !isnothing(lhs) # (evaluated first, as the TPS to write into)
@@ -201,17 +225,23 @@ function fast_block(ex, inplace::Bool)
   elseif ex.head == :generator
     return Expr(ex.head, rec(ex.args[1]), ex.args[2:end]...)
   end
-  if ex.head in keys(COMPOUND) && !isdotted(ex)
-    lhs = ex.args[1]
-    ex = Expr(:(=), lhs, Expr(:call, COMPOUND[ex.head], lhs, ex.args[2]))
-  end
-  if ex.head == :(=) && !isdotted(ex)
+  # (broadcasts, as .= and .+=, are not assignments here, and inside an expression are leaves)
+  if ex.head == :(=) || ex.head in keys(COMPOUND)
     lhs, rhs = ex.args
     # (a short function definition: its body)
     Meta.isexpr(lhs, (:call, :where)) && return Expr(:(=), lhs, rec(rhs))
-    inplace && return fast_expr(rhs, lhs)
-    isfastcall(rhs) && return Expr(:(=), lhs, fast_expr(rhs))
-    return Expr(:(=), lhs, rec(rhs))
+    # (lhs read and written: its parts evaluated once)
+    binds = Expr[]
+    (inplace || ex.head != :(=)) && (lhs = bind_lhs!(binds, lhs))
+    ex.head == :(=) || (rhs = Expr(:call, COMPOUND[ex.head], lhs, rhs))
+    if inplace
+      res = fast_expr(rhs, lhs)
+    elseif isfastcall(rhs)
+      res = Expr(:(=), lhs, fast_expr(rhs))
+    else
+      res = Expr(:(=), lhs, rec(rhs))
+    end
+    return isempty(binds) ? res : Expr(:block, binds..., res)
   end
   return Expr(ex.head, map(rec, ex.args)...)
 end
@@ -222,14 +252,21 @@ end
 
 Evaluates the expression, or each right hand side of an assignment in the block (also `+=`,
 `-=`, `*=`, `/=`, `^=`), with the temporaries of the TPSA package if it contains a TPS: only the
-result is a new TPS. For any other type it is the expression exactly as written.
+result is a new TPS. For any other type it is the expression as written, with the leaves
+evaluated first.
 
 The operations are `+`, `-`, `*`, `/`, `^` and the functions of `TPSAInterface.FAST_FUNCTIONS` (as
 they are called where the macro is used). Everything else (variables, indexing, literals, calls
-of other functions, conditionals) is a leaf: the leaves are evaluated first, from left to right,
-and the result is computed with the temporaries if one of them is a TPS (decided by the types, so
-for other types only the expression as written is compiled). After an exception the temporaries
-are given back. Broadcasted expressions are left as they are.
+of other functions, broadcasts, conditionals) is a leaf: the leaves are evaluated first, from left
+to right, for any type, and then the operations, with the temporaries if one of the leaves is a TPS
+(decided by the types, so for other types only the expression as written is compiled). So only a
+leaf with side effects on another leaf can give another result than without the macro. The object,
+or the array and indices, of the left hand side of `+=` etc. is evaluated once. Broadcasted
+assignments (`.=`, `.+=`, ...) are left as they are.
+
+After an exception the temporaries of the TPSA of the first TPS are given back. (An expression
+with TPSs of different TPSAs is an error without the macro too; the temporaries of the others may
+then stay taken.)
 """
 macro FastTPSA(ex)
   if ex isa Expr && (ex.head == :block || ex.head == :(=) || ex.head in keys(COMPOUND))
@@ -246,7 +283,9 @@ end
 As `@FastTPSA`, but writes the result into the TPS `lhs` of each assignment (also `+=` etc.): if
 `lhs` is a TPS no new TPS is made. The last operation writes into `lhs`, so it may be left partly
 written if an exception occurs. For any other type of `lhs` it is the assignment as written. The 
-left hand sides are evaluated first, so they must be defined.
+left hand sides are evaluated first (their object, or array and indices, once), so they must be
+defined (not declared, as in `local u = ...`), and a TPS `lhs` must be able to hold the result (a
+complex result into a real TPS is an error: without the macro the variable would be rebound).
 """
 macro FastTPSA!(ex)
   return esc(fast_block(ex, true))

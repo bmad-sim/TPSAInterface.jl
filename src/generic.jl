@@ -6,10 +6,15 @@
 const BaseReal = Union{AbstractFloat,Integer,Rational,AbstractIrrational}
 like(t, x::AbstractTPS) = x
 like(t, x) = (r = zero(t); seti!(r, x, 0); return r)
+like(t::AbstractRealTPS, x::Complex) = (r = complex(zero(t)); seti!(r, x, 0); return r)
 
-Base.max(x::AbstractRealTPS, y::AbstractRealTPS) = ifelse(isless(y, x), x, y)
-Base.min(x::AbstractRealTPS, y::AbstractRealTPS) = ifelse(isless(y, x), y, x)
-Base.minmax(x::AbstractRealTPS, y::AbstractRealTPS) = ifelse(isless(y, x), (y, x), (x, y))
+# (a NaN scalar part is the result, as for Base's floating-point numbers)
+Base.max(x::AbstractRealTPS, y::AbstractRealTPS) =
+  isnan(scalar(x)) ? x : (isnan(scalar(y)) ? y : ifelse(isless(y, x), x, y))
+Base.min(x::AbstractRealTPS, y::AbstractRealTPS) =
+  isnan(scalar(x)) ? x : (isnan(scalar(y)) ? y : ifelse(isless(y, x), y, x))
+Base.minmax(x::AbstractRealTPS, y::AbstractRealTPS) =
+  isnan(scalar(x)) ? (x, x) : (isnan(scalar(y)) ? (y, y) : ifelse(isless(y, x), (y, x), (x, y)))
 for f in (:max, :min, :minmax)
   @eval Base.$f(x::AbstractRealTPS, y::BaseReal) = Base.$f(x, like(x, y))
   @eval Base.$f(x::BaseReal, y::AbstractRealTPS) = Base.$f(like(y, x), y)
@@ -28,7 +33,9 @@ function isapprox_tps(x, y, x′, y′; atol::Real=0, rtol::Real=Base.rtoldefaul
                     norm(x-y) <= max(atol, rtol*max(norm(x′), norm(y′)))) ||
          (nans && isnan(x) && isnan(y))
 end
-Base.sign(t::AbstractRealTPS) = t > 0 ? one(t) : (t < 0 ? -one(t) : zero(t))
+Base.sign(t::AbstractRealTPS) = t > 0 ? one(t) : (t < 0 ? -one(t) : like(t, isnan(scalar(t)) ? NaN : 0))
+# The default relative tolerance of isapprox: that of the coefficients (as ForwardDiff)
+Base.rtoldefault(::Union{T,Type{T}}) where {T<:AbstractTPS} = Base.rtoldefault(real(numtype(T)))
 
 # Three arguments, at least one a TPS: all combinations
 for (X, Y, Z) in ((:AbstractRealTPS, :BaseReal, :BaseReal), (:BaseReal, :AbstractRealTPS, :BaseReal),

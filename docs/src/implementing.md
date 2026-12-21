@@ -30,7 +30,9 @@ gives it.
 A TPS type is a `Number` with Base's arithmetic and elementary functions, which the users of the
 interface call directly: `+`, `-`, `*`, `/`, `^` (with numbers and TPSs), `zero`, `one`, `sqrt`,
 `exp`, `log`, `sin`, `cos`, `tan`, `sinh`, `cosh`, `asin`, `acos`, `atan` (also with two
-arguments), `abs`, `inv`, and for complex TPSs `real`, `imag`, `conj`, `angle`, `complex`. A real
+arguments), `abs`, `inv`, `float` (the TPS itself; Base's methods for `Real` numbers call it),
+`isfinite`, `isnan` and `isinf` (of the scalar part; `isapprox` uses them), and for complex TPSs
+`real`, `imag`, `conj`, `angle`, `complex` (also of a real TPS). A real
 TPS should compare as a Dual number of ForwardDiff (as GTPSA's): `==` and `isequal` compare all coefficients, `<` and
 `isless` the coefficients in order (the scalar part first), and `hash` is that of the scalar part.
 
@@ -99,9 +101,11 @@ These are written with the functions above; define them only if the package has 
 TPSAInterface also defines methods of Base's functions for `AbstractTPS`, written with these
 functions, so a package gets them by subtyping: `exp2`, `exp10`, `expm1`, `log2`, `log1p`,
 `cbrt`, `sinpi`, `cospi`, `deg2rad`, `rad2deg` (the scalar part is Base's function of the scalar
-part), and for a real TPS with numbers `max`, `min`, `minmax`, `clamp`, `muladd`, `sign` and
-`isapprox`, where the number takes the TPSA of the TPS (Base's methods for `Real` numbers would 
-convert it by its type, which does not know the TPSA).
+part), `Base.rtoldefault` (that of `numtype`, so `isapprox` has the default tolerance of the
+coefficients), and for a real TPS with numbers `max`, `min`, `minmax`, `clamp`, `muladd`, `sign`
+and `isapprox`, where the number takes the TPSA of the TPS (Base's methods for `Real` numbers would 
+convert it by its type, which does not know the TPSA; a NaN scalar part is the result of `max`,
+`min`, `minmax` and `sign`, as for Base's floating-point numbers).
 
 ## 6. `@FastTPSA` (optional)
 
