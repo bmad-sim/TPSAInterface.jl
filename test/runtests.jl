@@ -355,7 +355,8 @@ fown(x) = @FastTPSA sinc(1 + x)*2
 const order = Int[]
 leaf(i, x) = (push!(order, i); x)
 fleaves(x, y) = @FastTPSA leaf(1, x)*leaf(2, y) + leaf(3, x)/(1 + leaf(4, y)^2)
-allocs(f, args...) = (f(args...); @allocations f(args...))
+# (specialized on f: else Julia 1.10 may compile it for any Function, and its call allocates 2 boxes)
+allocs(f::F, args::Vararg{Any,N}) where {F,N} = (f(args...); @allocations f(args...))
 # An exception in the TPS branch
 fthrow(x) = @FastTPSA x*x + log(x - TI.scalar(x)) + 1
 # A broadcast inside an expression is a leaf (@FastTPSA! still writes into lhs); a broadcasted
@@ -497,7 +498,8 @@ end
 
 @testset "@FastTPSA with any way of importing it" begin
   d = Descriptor(2, 3)
-  x = rnd(Float64, d) + 0.5
+  x = rnd(Float64, d)
+  TI.seti!(x, 0.5, 0) # (in the domain of sqrt(1 + x))
   for f in (ImportAs.f, OnlyMacro.f, FromGTPSA.f, FromGTPSA.f2, Captures.f, Bare.f)
     @test same(f(x), fimp(x)) && GTPSA.checktemps(d)
     @test f(0.3) === fimp(0.3) && f(0.3f0) === fimp(0.3f0)
