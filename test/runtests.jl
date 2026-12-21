@@ -214,10 +214,16 @@ end
     @test isid(TI.compose!(zero(m1), m1, mi)) && isid(TI.compose!(zero(m1), mi, m1))
     c = cps(m1); @test same(TI.inv!(c, c), mi)
     # x₁ and y₂ as functions of y₁ and x₂: with y = m1(x) both sides agree
-    pm = TI.pinv!(zero(m1), m1, (1,))
+    pm = TI.pminv!(zero(m1), m1, (1,))
     lhs = TI.compose!(zero(m1), pm, [m1[1], x[2], x[3], x[4]])
     @test TI.norm_tps(lhs[1] - x[1]) + TI.norm_tps(lhs[2] - m1[2]) < 1e-12
-    c = cps(m1); @test same(TI.pinv!(c, c, [1])[1:2], pm[1:2])
+    c = cps(m1); @test same(TI.pminv!(c, c, [1])[1:2], pm[1:2])
+    # A singular linear part, or block of the partial inverse, is an error
+    sing = [x[1] + x[2] + x[1]^2, 2x[1] + 2x[2], x[3], x[4]]
+    @test_throws Exception TI.inv!(zero(sing), sing)
+    @test_throws Exception TI.pminv!(zero(sing), sing, (1, 2))
+    lhs = TI.compose!(zero(sing), TI.pminv!(zero(sing), sing, (1,)), [sing[1], x[2], x[3], x[4]])
+    @test TI.norm_tps(lhs[1] - x[1]) + TI.norm_tps(lhs[2] - sing[2]) < 1e-12
     ref = sum(m1[i]*deriv(m2[2], i) for i in 1:2)
     g = TI.fgrad!(zero(x[1]), m1[1:2], m2[2]); @test TI.norm_tps(g - ref) < 1e-12
     c = copy(m2[2]); @test same(TI.fgrad!(c, m1[1:2], c), g)

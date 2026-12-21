@@ -70,7 +70,7 @@ const TPSs = AbstractArray{<:TPS}
 TI.compose!(m::Union{TPSs,TPS}, m2::Union{TPSs,TPS}, m1::Union{TPSs,TPS}) =
   GTPSA.compose!(m, m2, m1)
 TI.inv!(m::TPSs, m1::TPSs) = GTPSA.inv!(m, m1)
-function TI.pinv!(m::TPSs, m1::TPSs, vars)
+function TI.pminv!(m::TPSs, m1::TPSs, vars)
   nn = length(m1)
   nn == GTPSA.numnn(first(m1)) ||
     error("Length of `m1` must be equal to the number of differentials")

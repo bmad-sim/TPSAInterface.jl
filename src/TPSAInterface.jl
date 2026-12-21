@@ -441,18 +441,20 @@ function compose! end
     inv!(m, m1)
 
 Sets `m` to the inverse of the map `m1`, ignoring its scalar part. Both have one TPS for each 
-differential. Exact under the condition of `compose!` (the scalar part aside). A TPSA package may 
-invert only some maps (e.g. GTPSA requires them to be linear in its parameters).
+differential. Exact under the condition of `compose!` (the scalar part aside). The linear part of
+`m1` must be invertible (else an error). A TPSA package may invert only some maps (e.g. GTPSA
+requires them to be linear in its parameters).
 """
 function inv! end
 
 """
-    pinv!(m, m1, vars)
+    pminv!(m, m1, vars)
 
 Sets `m` to the partial inverse of the map `m1`: with y = m1(x), it gives xᵢ for `i` in `vars` and 
-yᵢ for the others, as functions of yᵢ for `i` in `vars` and xᵢ for the others.
+yᵢ for the others, as functions of yᵢ for `i` in `vars` and xᵢ for the others. The linear part of
+the yᵢ in the xⱼ, `i` and `j` in `vars`, must be invertible (else an error).
 """
-function pinv! end
+function pminv! end
 
 "Sets the TPS `g` to `F⋅∇h`, with a vector of TPSs `F` and a TPS `h`: `fgrad!(g, F, h)`."
 function fgrad! end
