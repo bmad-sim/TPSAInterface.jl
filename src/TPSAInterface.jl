@@ -26,6 +26,7 @@ be one of the inputs if not stated otherwise.
 """
 module TPSAInterface
 import LinearAlgebra: norm
+export @FastTPSA, @FastTPSA!
 
 # --- Types ---
 "Trait of TPSs, see `is_tps`."
@@ -463,5 +464,7 @@ Sets `G` to the Lie bracket of the vector fields `F` and `H` (vectors of TPSs):
 `Gᵢ = F⋅∇Hᵢ - H⋅∇Fᵢ`, so that `G⋅∇` is the commutator `F⋅∇ H⋅∇ - H⋅∇ F⋅∇`.
 """
 function liebra! end
+
+include("fast.jl")
 
 end

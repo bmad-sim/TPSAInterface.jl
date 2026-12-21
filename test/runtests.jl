@@ -1,16 +1,17 @@
-using TPSAInterface: TPSAInterface as TI
+using TPSAInterface: TPSAInterface as TI, @FastTPSA, @FastTPSA!
 using GTPSA
 using Test
+using InteractiveUtils: code_llvm
 
 coefs(t) = [TI.geti(t, i) for i in 0:TI.nmonos(t)-1]
 same(a, b) = isequal(coefs(a), coefs(b))
 same(a::AbstractArray, b::AbstractArray) = all(same.(a, b))
 
-# TPS with random coefficients, and some zeros
-function rnd(N, init)
+# TPS with random coefficients, and some zeros (a fraction 1 - p)
+function rnd(N, init, p=0.8)
   t = TI.init_tps(N, init)
   for i in 0:TI.nmonos(init)-1
-    rand() < 0.8 && TI.seti!(t, randn(N), i)
+    rand() < p && TI.seti!(t, randn(N), i)
   end
   return t
 end
@@ -252,7 +253,7 @@ end
   for (d, ctrl, comps) in cases
     nn = TI.ndiffs(d); to = TI.totalord(d)
     big = Descriptor(nn, to + 2)
-    tb = rnd(Float64, big)  # with terms that the TPSA of d does not have
+    tb = rnd(Float64, big, 1)  # with all terms that the TPSA of d does not have
     t = project(tb, d)
     for i in 1:nn, n in 1:2
       # a function of a quotient or derivative
@@ -286,4 +287,126 @@ end
       end
     end
   end
+end
+
+# --- @FastTPSA ---
+# The same expressions with and without the macro
+fa(x, y) = 1 + x*y*x - 2*x/(1.5 + y) + sqrt(2 + x^2) + atan(x, 2 + y) - exp(-x)*sin(y)^3 + x*y*x*y
+fm(x, y) = @FastTPSA 1 + x*y*x - 2*x/(1.5 + y) + sqrt(2 + x^2) + atan(x, 2 + y) - exp(-x)*sin(y)^3 + x*y*x*y
+ca(x, y) = (x + im*y)*conj(x - 2im*y)/(3 + x) + abs(x + 2im)*real(im*y) - angle(1 + im*x)
+cm(x, y) = @FastTPSA (x + im*y)*conj(x - 2im*y)/(3 + x) + abs(x + 2im)*real(im*y) - angle(1 + im*x)
+function ba(x, y)
+  a = x*y + 1
+  a += x^2
+  b = zero(x)
+  for i in 1:3
+    b = b*y + i*a
+    i == 2 && (b -= x)
+  end
+  c, e = a*b, (; n = a + b)
+  g(z) = z*z + a
+  return a, b, c, e.n, g(y), [x, y] .* 2
+end
+function bm(x, y)
+  @FastTPSA begin
+    a = x*y + 1
+    a += x^2
+    b = zero(x)
+    for i in 1:3
+      b = b*y + i*a
+      i == 2 && (b -= x)
+    end
+    c, e = a*b, (; n = a + b)
+    g(z) = z*z + a
+    @inbounds h = [x, y][1]*a
+  end
+  return a, b, c, e.n, g(y), [x, y] .* 2
+end
+# @FastTPSA!: into the TPSs t and u
+function im!(t, u, x, y)
+  @FastTPSA! begin
+    t = x*y + sin(x)
+    t += x*t
+    t = t*t
+    u = x
+    u /= 2 + y
+  end
+  return t, u
+end
+# A named tuple in @FastTPSA!: its fields are not assignments
+function ntup!(t, x)
+  ws = Any[]
+  @FastTPSA! begin
+    t = x*x
+    push!(ws, (v = x*2,))
+  end
+  return t, ws[1]
+end
+# A function with the name of one of the macro, but its own
+sinc(x::Number) = 2*x
+fown(x) = @FastTPSA sinc(1 + x)*2
+# Leaves are evaluated once, from left to right
+const order = Int[]
+leaf(i, x) = (push!(order, i); x)
+fleaves(x, y) = @FastTPSA leaf(1, x)*leaf(2, y) + leaf(3, x)/(1 + leaf(4, y)^2)
+allocs(f, args...) = (f(args...); @allocations f(args...))
+# An exception in the TPS branch
+fthrow(x) = @FastTPSA x*x + log(x - TI.scalar(x)) + 1
+
+@testset "@FastTPSA" begin
+  # Numbers: the expression as written, also in its machine code
+  for (x, y) in ((0.3, 0.7), (0.3f0, 0.7f0), (BigFloat(0.3), BigFloat(0.7)))
+    @test isequal(fm(x, y), fa(x, y)) && typeof(fm(x, y)) == typeof(fa(x, y))
+    @test isequal(bm(x, y), ba(x, y))
+    @test isequal(cm(x, y), ca(x, y))
+  end
+  @test isequal(bm(0.3 + 0.1im, 0.7 - 0.2im), ba(0.3 + 0.1im, 0.7 - 0.2im))
+  t, u = im!(0.0, 0.0, 0.3, 0.7)
+  t0 = 0.3*0.7 + sin(0.3); t0 += 0.3*t0; t0 = t0*t0
+  @test isequal((t, u), (t0, 0.3/(2 + 0.7)))
+  llvm(f, T) = replace(sprint(io -> code_llvm(io, f, (T, T); debuginfo=:none)), r"[@%]?\w*f[am]\w*" => "", 
+                       r"\d+" => "")
+  for T in (Float64, Float32)
+    @test llvm(fm, T) == llvm(fa, T)
+  end
+  # (control: a different grouping changes the machine code)
+  fr(x, y) = 1 + x*(y*x) - 2*x/(1.5 + y) + sqrt(2 + x^2) + atan(x, 2 + y) - exp(-x)*sin(y)^3 + x*y*x*y
+  @test llvm(fr, Float64) != llvm(fa, Float64)
+
+  # TPSs: the same results as without the macro, a new TPS and no temporaries left
+  for d in ds
+    x, y = rnd(Float64, d) + 0.5, rnd(Float64, d) + 0.3
+    @test same(fm(x, y), fa(x, y)) && GTPSA.checktemps(d)
+    @test same(cm(x, y), ca(x, y)) && GTPSA.checktemps(d)
+    @test all(same.(bm(x, y)[1:5], ba(x, y)[1:5])) && GTPSA.checktemps(d)
+    @test same(fown(x), sinc(1 + x)*2) && GTPSA.checktemps(d)
+    # @FastTPSA!: into the same TPSs, without allocations
+    t, u = zero(x), zero(x)
+    t1, u1 = im!(t, u, x, y)
+    @test t1 === t && u1 === u
+    t0 = x*y + sin(x); t0 += x*t0; t0 = t0*t0
+    @test same(t, t0) && same(u, x/(2 + y)) && GTPSA.checktemps(d)
+    t1, w = ntup!(t, x)
+    @test t1 === t && same(t, x*x) && same(w.v, x*2)
+    # (returning the tuple of TPSs allocates on Julia 1.10, also without the macro)
+    @test allocs((t, u, x, y) -> (im!(t, u, x, y); nothing), t, u, x, y) == 0
+    @test allocs(fm, x, y) == allocs(zero, x) # (only the result)
+    # The temporaries are given back after an exception
+    @test_throws GTPSA.GTPSAError fthrow(x)
+    @test GTPSA.checktemps(d)
+    # (control: without @FastTPSA they are not)
+    @test_throws GTPSA.GTPSAError TI.fast(+, TI.fast(*, x, x), TI.fast(log, x - TI.scalar(x)))
+    @test !GTPSA.checktemps(d)
+    GTPSA.cleartemps!(d)
+  end
+  # Static Descriptors
+  d = Descriptor(2, 3)
+  x, y = vars(Val(d))
+  @test same(fm(x, y), fa(x, y)) && typeof(fm(x, y)) == typeof(fa(x, y))
+  # Leaves
+  x, y = vars(d)
+  empty!(order); fleaves(x, y)
+  @test order == [1, 2, 3, 4]
+  empty!(order); fleaves(1.0, 2.0)
+  @test order == [1, 2, 3, 4]
 end
