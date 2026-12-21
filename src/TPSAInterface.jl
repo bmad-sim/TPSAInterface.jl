@@ -487,5 +487,6 @@ Sets `G` to the Lie bracket of the vector fields `F` and `H` (vectors of TPSs):
 function liebra! end
 
 include("fast.jl")
+include("generic.jl")
 
 end

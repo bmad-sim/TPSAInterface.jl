@@ -96,6 +96,13 @@ These are written with the functions above; define them only if the package has 
 `real!`, `imag!`, `mono`, `foreach_term`. The functions without `!` (`slice`, `deriv`, ...) use
 `zero` of a TPS.
 
+TPSAInterface also defines methods of Base's functions for `AbstractTPS`, written with these
+functions, so a package gets them by subtyping: `exp2`, `exp10`, `expm1`, `log2`, `log1p`,
+`cbrt`, `sinpi`, `cospi`, `deg2rad`, `rad2deg` (the scalar part is Base's function of the scalar
+part), and for a real TPS with numbers `max`, `min`, `minmax`, `clamp`, `muladd`, `sign` and
+`isapprox`, where the number takes the TPSA of the TPS (Base's methods for `Real` numbers would 
+convert it by its type, which does not know the TPSA).
+
 ## 6. `@FastTPSA` (optional)
 
 Without these methods [`@FastTPSA`](@ref) works with the package's ordinary operations (each one
