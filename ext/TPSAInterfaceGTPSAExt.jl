@@ -22,6 +22,7 @@ TI.ndiffs(d::Descriptor) = Int(GTPSA.numnn(d))
 TI.totalord(d::Descriptor) = GTPSA.totalord(d)
 TI.nmonos(d::Descriptor) = Int(unsafe_load(d.desc).nc)
 function TI.isvalidm(d::Descriptor, mono)
+  mono isa Vector{UInt8} || all(o -> 0 <= o <= typemax(UInt8), mono) || return false
   m = mono isa Vector{UInt8} ? mono : UInt8[o for o in mono]
   return length(m) <= TI.ndiffs(d) && GTPSA.mad_desc_isvalidm(d.desc, Cint(length(m)), m)
 end

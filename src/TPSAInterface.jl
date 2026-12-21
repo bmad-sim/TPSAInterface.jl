@@ -15,6 +15,11 @@ TPSA does not have: they are 0 instead, so functions of it are wrong there, and 
 removes them. A composition is exact if it maps no monomial that the TPSA lacks to one that it 
 has, see `compose!`.
 
+A TPS type is a subtype of `Number` with Base's arithmetic (`+`, `-`, `*`, `/`, `^`, with numbers and
+TPSs) and elementary functions, which users of this interface use directly: e.g. `sqrt`, `exp`,
+`log`, `sin`, `cos`, `atan` (also with two arguments), `acos`, `abs`, `inv`, and for complex TPSs 
+`real`, `imag`, `conj`, `angle`, `complex`.
+
 The output is the first argument of every in-place function. It is overwritten, may have another 
 number type if the result can be converted to it (e.g. a complex output for real inputs), and can 
 be one of the inputs if not stated otherwise.
@@ -46,7 +51,10 @@ is_tps(::Type) = IsNotTPS()
 
 "Returns the number type of the coefficients of a TPS (or TPS type), or the type of a number."
 numtype(t::Number) = numtype(typeof(t))
-numtype(::Type{T}) where {T<:Number} = T
+numtype(::Type{T}) where {T<:Number} = numtype(is_tps(T), T)
+numtype(::IsNotTPS, ::Type{T}) where {T} = T
+numtype(::IsTPS, ::Type{T}) where {T} = missing_method(numtype, T)
+missing_method(f, T) = error("$T is a TPS type without a method of TPSAInterface.$f")
 
 # --- Definition of a TPSA ("init") ---
 """
@@ -129,7 +137,9 @@ mono(init, i) = mono(Float64, init, i)
 
 # --- Coefficients ---
 "Returns the zeroth order (scalar) part of the TPS `t`, or the number `t`."
-scalar(t::Number) = t
+scalar(t::Number) = scalar(is_tps(t), t)
+scalar(::IsNotTPS, t) = t
+scalar(::IsTPS, t) = missing_method(scalar, typeof(t))
 
 """
     geti(t, i::Integer)
@@ -226,7 +236,9 @@ jacobian(m) = jacobian!(Matrix{numtype(eltype(m))}(undef, length(m), ndiffs(firs
 @doc (@doc jacobian!) jacobian
 
 "Returns the sum of the absolute values of all monomial coefficients, or the norm of a number."
-norm_tps(t::Number) = norm(t)
+norm_tps(t::Number) = norm_tps(is_tps(t), t)
+norm_tps(::IsNotTPS, t) = norm(t)
+norm_tps(::IsTPS, t) = missing_method(norm_tps, typeof(t))
 
 # --- Parts of a TPS ---
 """

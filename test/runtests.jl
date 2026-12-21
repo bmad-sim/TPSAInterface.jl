@@ -46,7 +46,17 @@ f(::TI.IsNotTPS, x) = 1
   @test Base.return_types(f, (Type{Float64},)) == [Int] && Base.return_types(f, (Type{TPS64{ds[1]}},)) == [String]
 end
 
+# A TPS type of a package that forgot methods of the interface
+struct NoMethodsTPS <: Number end
+TI.is_tps(::Type{NoMethodsTPS}) = TI.IsTPS()
+
 @testset "TPSA definitions" begin
+  for f in (TI.scalar, TI.norm_tps, TI.numtype)
+    @test_throws ErrorException f(NoMethodsTPS())
+  end
+  @test TI.numtype(Float32) == Float32 && TI.scalar(2im) == 2im && TI.norm_tps(-2.0) == 2
+  # orders that cannot be in a TPSA
+  @test !TI.isvalidm(ds[1], [-1]) && !TI.isvalidm(ds[1], [256]) && !TI.isvalidm(ds[1], (0, 1000))
   for d in ds, init in (d, Val(d))
     @test TI.ndiffs(init) == GTPSA.numnn(d) && TI.nmonos(init) == numcoefs(TPS64(d))
     ms = monomials(init)
