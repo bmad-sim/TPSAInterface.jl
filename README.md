@@ -8,4 +8,4 @@ This package provides a backend-agnostic interface for Truncated Power Series Al
 
 - [GTPSA.jl](https://github.com/bmad-sim/GTPSA.jl)
 
-To add your TPSA library, see the [documentation](https://bmad-sim.github.io/TPSAInterface.jl/stable)
+To add your TPSA library, see [Implementing the interface](https://bmad-sim.github.io/TPSAInterface.jl/stable/implementing/) in the documentation.
