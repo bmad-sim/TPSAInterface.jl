@@ -2,11 +2,8 @@
 
 # Base's functions of Real numbers promote a number by its type, which does not know the TPSA (e.g.
 # GTPSA's Descriptor) of the TPS: here the number takes the TPSA of the TPS t (the first TPS
-# argument). (Base's number types: those of ForwardDiff and ReverseDiff have their own methods)
+# argument), see like. (Base's number types: those of ForwardDiff and ReverseDiff have their own methods)
 const BaseReal = Union{AbstractFloat,Integer,Rational,AbstractIrrational}
-like(t, x::AbstractTPS) = x
-like(t, x) = (r = zero(t); seti!(r, x, 0); return r)
-like(t::AbstractRealTPS, x::Complex) = (r = complex(zero(t)); seti!(r, x, 0); return r)
 
 # (a NaN scalar part is the result, as for Base's floating-point numbers)
 Base.max(x::AbstractRealTPS, y::AbstractRealTPS) =
@@ -16,15 +13,15 @@ Base.min(x::AbstractRealTPS, y::AbstractRealTPS) =
 Base.minmax(x::AbstractRealTPS, y::AbstractRealTPS) =
   isnan(scalar(x)) ? (x, x) : (isnan(scalar(y)) ? (y, y) : ifelse(isless(y, x), (y, x), (x, y)))
 for f in (:max, :min, :minmax)
-  @eval Base.$f(x::AbstractRealTPS, y::BaseReal) = Base.$f(x, like(x, y))
-  @eval Base.$f(x::BaseReal, y::AbstractRealTPS) = Base.$f(like(y, x), y)
+  @eval Base.$f(x::AbstractRealTPS, y::BaseReal) = Base.$f(x, like(y, x))
+  @eval Base.$f(x::BaseReal, y::AbstractRealTPS) = Base.$f(like(x, y), y)
 end
 # (Base's isapprox, with promote(x, y) replaced: the number itself is used in x - y, as a TPS
 # cannot hold the scalar part -0.0)
 Base.isapprox(x::AbstractTPS, y::Union{BaseReal,Complex{<:BaseReal}}; kwargs...) =
-  isapprox_tps(x, y, x, like(x, y); kwargs...)
+  isapprox_tps(x, y, x, like(y, x); kwargs...)
 Base.isapprox(x::Union{BaseReal,Complex{<:BaseReal}}, y::AbstractTPS; kwargs...) =
-  isapprox_tps(x, y, like(y, x), y; kwargs...)
+  isapprox_tps(x, y, like(x, y), y; kwargs...)
 Base.isapprox(x::AbstractTPS, y::AbstractTPS; kwargs...) =
   invoke(isapprox, Tuple{Number,Number}, x, y; kwargs...)
 function isapprox_tps(x, y, x′, y′; atol::Real=0, rtol::Real=Base.rtoldefault(x,y,atol),
@@ -33,7 +30,7 @@ function isapprox_tps(x, y, x′, y′; atol::Real=0, rtol::Real=Base.rtoldefaul
                     norm(x-y) <= max(atol, rtol*max(norm(x′), norm(y′)))) ||
          (nans && isnan(x) && isnan(y))
 end
-Base.sign(t::AbstractRealTPS) = t > 0 ? one(t) : (t < 0 ? -one(t) : like(t, isnan(scalar(t)) ? NaN : 0))
+Base.sign(t::AbstractRealTPS) = t > 0 ? one(t) : (t < 0 ? -one(t) : like(isnan(scalar(t)) ? NaN : 0, t))
 # The default relative tolerance of isapprox: that of the coefficients (as ForwardDiff)
 Base.rtoldefault(::Union{T,Type{T}}) where {T<:AbstractTPS} = Base.rtoldefault(real(numtype(T)))
 
@@ -46,7 +43,7 @@ for (X, Y, Z) in ((:AbstractRealTPS, :BaseReal, :BaseReal), (:BaseReal, :Abstrac
 Base.muladd(x::$X, y::$Y, z::$Z) = x*y + z
 function Base.clamp(x::$X, lo::$Y, hi::$Z)
   t = x isa AbstractTPS ? x : (lo isa AbstractTPS ? lo : hi)
-  return ifelse(x > hi, like(t, hi), ifelse(x < lo, like(t, lo), like(t, x)))
+  return ifelse(x > hi, like(hi, t), ifelse(x < lo, like(lo, t), like(x, t)))
 end
 end
 end

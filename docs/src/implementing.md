@@ -95,7 +95,7 @@ output for real inputs).
 
 These are written with the functions above; define them only if the package has faster ones:
 `trysetm!`, `gradient!`, `jacobian!`, `slice!`, `par!`, `muldiff!`, `divdiff!`, `cutdiff!`,
-`real!`, `imag!`, `mono`, `foreach_term`, `sincu`, `sinhcu`, `asincu` (also for numbers: `sin(x)/x`,
+`real!`, `imag!`, `mono`, `like`, `foreach_term`, `sincu`, `sinhcu`, `asincu` (also for numbers: `sin(x)/x`,
 `sinh(x)/x`, `asin(x)/x`, accurate near 0). The functions without `!` (`slice`, `deriv`, ...) use
 `zero` of a TPS.
 

@@ -155,6 +155,29 @@ mono(::Type{N}, init, mono) where {N<:Number} =
   (t = init_tps(N, init); setm!(t, 1, mono); return t)
 mono(init, i) = mono(Float64, init, i)
 
+"""
+    like(x, refs...)
+
+Returns the number `x` as a TPS of the TPSA of the first TPS in `refs`. If none of them is a TPS, or `x` is one
+or is not a number, returns `x`.
+
+Use it for a number that is stored next to TPSs, e.g. `[like(x, t), t]`, or set where one was: `convert` and
+`promote` convert a number by the type of the TPS alone, which does not know the TPSA if it is not in the type
+(GTPSA then uses its current `Descriptor`, which can be another one). A complex number next to a real TPS becomes
+a complex TPS. For numbers without a TPS there is no cost.
+"""
+like(x, refs...) = is_tps(x) isa IsTPS ? x : next_to(first_tps(refs...), x)
+# The first TPS of the arguments, or nothing (one less in each call: Julia 1.10 infers it for any number of them)
+first_tps() = nothing
+first_tps(ref, refs...) = is_tps(ref) isa IsTPS ? ref : first_tps(refs...)
+next_to(ref, x) = x
+next_to(::Nothing, x::Number) = x
+function next_to(ref, x::Number)
+  t = x isa Complex && !(numtype(ref) <: Complex) ? complex(zero(ref)) : zero(ref)
+  seti!(t, x, 0)
+  return t
+end
+
 # --- Coefficients ---
 "Returns the zeroth order (scalar) part of the TPS `t`, or the number `t`."
 scalar(t::Number) = scalar(is_tps(t), t)

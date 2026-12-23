@@ -570,6 +570,44 @@ end
   @test_throws DomainError cbrt(x[1])
 end
 
+# A TPS type without the supertypes, only with the trait
+struct TraitTPS <: Number
+  t::TPS64{GTPSA.Dynamic}
+end
+TI.is_tps(::Type{TraitTPS}) = TI.IsTPS()
+TI.numtype(::Type{TraitTPS}) = Float64
+TI.seti!(t::TraitTPS, v, i::Integer) = TI.seti!(t.t, v, i)
+Base.zero(t::TraitTPS) = TraitTPS(zero(t.t))
+
+@testset "like: a number next to TPSs" begin
+  d1 = Descriptor(3, 2)
+  x = vars(d1)[1]
+  z = complex(x)
+  d2 = Descriptor(2, 1) # (the current one: a conversion by the type alone uses it)
+  @test GTPSA.getdesc(TPS64(0.5)) == d2
+  for (n, refs) in ((0.5, (x,)), (1, (0.2, x)), (0.5f0, (x, vars(d2)[1])), (true, ("a", nothing, x, 1)), (1//2, (x, z)))
+    t = TI.like(n, refs...)
+    @test t isa TPS64 && GTPSA.getdesc(t) == d1 && coefs(t) == [n; zeros(TI.nmonos(d1)-1)]
+    @test isconcretetype(Base.promote_op(TI.like, typeof(n), map(typeof, refs)...))
+  end
+  for (n, ref) in ((0.5im, x), (0.5im, z), (0.5, z))
+    t = TI.like(n, ref)
+    @test t isa ComplexTPS64 && GTPSA.getdesc(t) == d1 && coefs(t) == [n; zeros(TI.nmonos(d1)-1)]
+  end
+  y = vars(Val(d1))[1] # (the Descriptor in the type)
+  @test typeof(TI.like(0.5, y)) == typeof(y) && TI.like(0.5, y) == 0.5
+  t = TI.like(0.5, TraitTPS(x))
+  @test t isa TraitTPS && GTPSA.getdesc(t.t) == d1 && t.t == 0.5
+  # Unchanged: without a TPS, a TPS (the object), and what is not a number
+  @test TI.like(0.5) === 0.5 && TI.like(0.5, 1, 0.2f0, "a") === 0.5 && TI.like("a", x) == "a" && TI.like(nothing, x) === nothing
+  v = vars(d2)[1]
+  @test TI.like(v, x) === v && TI.like(x, 0.1) === x && TI.like([0.5], x) == [0.5]
+  # Each its own TPS, and no cost for numbers
+  @test TI.like(0.5, x) !== TI.like(0.5, x) && TI.like(0, x) !== x
+  f(a, b) = TI.like(a, b, b, b, b, b, b)
+  @test !occursin("call", sprint(io -> code_llvm(io, f, (Float64, Float64); debuginfo=:none)))
+end
+
 @testset "Base functions of AbstractTPS with numbers: NaN, complex numbers, tolerance" begin
   d = Descriptor(2, 3)
   x = vars(d)
