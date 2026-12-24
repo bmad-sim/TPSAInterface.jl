@@ -386,8 +386,9 @@ fobj!(b, a) = (@FastTPSA! b.v[end-1] += a*a; b)
   t, u = im!(0.0, 0.0, 0.3, 0.7)
   t0 = 0.3*0.7 + sin(0.3); t0 += 0.3*t0; t0 = t0*t0
   @test isequal((t, u), (t0, 0.3/(2 + 0.7)))
-  llvm(f, T) = replace(sprint(io -> code_llvm(io, f, (T, T); debuginfo=:none)), r"[@%]?\w*f[am]\w*" => "", 
-                       r"\d+" => "")
+  # (without the line counters of --code-coverage, as the macro makes more lines: %lcnt and a volatile store, or an atomic add)
+  llvm(f, T) = replace(sprint(io -> code_llvm(io, f, (T, T); debuginfo=:none)), r".*(?:lcnt|store volatile|atomicrmw add).*\n" => "",
+                       r" *;.*" => "", r"[@%]?\w*f[am]\w*" => "", r"\d+" => "")
   for T in (Float64, Float32)
     @test llvm(fm, T) == llvm(fa, T)
   end
