@@ -593,6 +593,20 @@ end
   @test isapprox(1.0 + 1e-12, 1.0) && !isapprox(1.0 + 1e-6, 1.0)
 end
 
+# A TPS type without the supertypes of the interface: GTPSA's inside, with the functions that the generic sincu, ... use
+struct PlainTPS <: Number; t::TPS64{GTPSA.Dynamic}; end
+TI.is_tps(::Type{PlainTPS}) = TI.IsTPS()
+TI.numtype(::Type{PlainTPS}) = Float64
+TI.scalar(t::PlainTPS) = TI.scalar(t.t)
+TI.norm_tps(t::PlainTPS) = TI.norm_tps(t.t)
+Base.one(t::PlainTPS) = PlainTPS(one(t.t))
+for op in (:+, :-, :*, :/)
+  @eval Base.$op(a::PlainTPS, b::PlainTPS) = PlainTPS($op(a.t, b.t))
+  @eval Base.$op(a::PlainTPS, b::Real) = PlainTPS($op(a.t, b))
+  @eval Base.$op(a::Real, b::PlainTPS) = PlainTPS($op(a, b.t))
+end
+for f in (:sin, :sinh, :asin); @eval Base.$f(t::PlainTPS) = PlainTPS($f(t.t)); end
+
 @testset "sincu, sinhcu, asincu: numbers, and the generic method for TPSs" begin
   # Numbers against BigFloat, within 2 eps
   ref(g, x) = iszero(x) ? one(x) : g(x)/x
@@ -616,8 +630,15 @@ end
   for (f, ss) in ((TI.sincu, s1), (TI.sinhcu, s1), (TI.asincu, (0.0, 1e-8, 0.3, -0.49, 0.5, 0.8)))
     for s in ss, c in (1.0, 1.0 + 0.5im)
       t = s + c*(x[1] + 0.5*x[2] - 0.2*x[1]*x[2])
-      @test rel(invoke(f, Tuple{TI.AbstractTPS}, t), f(t)) < 1e-13
+      @test rel(invoke(f, Tuple{Number}, t), f(t)) < 1e-13
     end
+  end
+  # A TPS type without the supertypes gets the same method, not that of the numbers, whose short series lacks the high orders
+  Descriptor(1, 16)
+  for (f, ss) in ((TI.sincu, s1), (TI.sinhcu, s1), (TI.asincu, (0.0, 1e-8, 0.3, -0.49, 0.5, 0.8))), s in ss
+    t = s + only(vars())
+    @test same(f(PlainTPS(t)).t, invoke(f, Tuple{Number}, t))
+    s == 0.0 && @test rel(f(TI.IsNotTPS(), t), f(t)) > 1e-14 # (control)
   end
   # (control: the quotient where the series is summed loses the higher orders)
   t = 1e-8 + x[1]
