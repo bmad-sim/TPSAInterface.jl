@@ -1,7 +1,7 @@
 """
 Interface to Truncated Power Series Algebra (TPSA) packages. A TPSA package depends on this one,
-makes its TPS types subtypes of `AbstractRealTPS` and `AbstractComplexTPS`, and defines the 
-functions below for them (see "Implementing the interface" in the documentation).
+makes its TPS types subtypes of `AbstractRealTPS` and `AbstractComplexTPS` (or defines `is_tps` for 
+them), and defines the functions below (see "Implementing the interface" in the documentation).
 
 The TPSs of a TPSA are truncated power series in `ndiffs` differentials x₁, x₂, ..., all on the
 same footing (some packages distinguish variables and parameters, this interface does not). A
@@ -442,21 +442,24 @@ accurate where those of the quotient cancel. For a TPS the generic method sums t
 the TPS if its scalar part is small (`|s| < 1`, for `asincu` `1/2`), else divides; a TPSA package
 may define faster methods.
 """
-function sincu(x::Number)
+sincu(x::Number) = sincu(is_tps(x), x)
+function sincu(::IsNotTPS, x)
   # Taylor series through x^8 for |x| < 0.1: its error x^10/39916800 is below eps(Float64)/2
   x2 = x*x
   s = 1 - x2/6*(1 - x2/20*(1 - x2/42*(1 - x2/72)))
   abs(x) < one(real(x))/10 && return s
   return sin(x)/x
 end
-function sinhcu(x::Number)
+sinhcu(x::Number) = sinhcu(is_tps(x), x)
+function sinhcu(::IsNotTPS, x)
   # Taylor series through x^8 for |x| < 0.1, as in sincu
   x2 = x*x
   s = 1 + x2/6*(1 + x2/20*(1 + x2/42*(1 + x2/72)))
   abs(x) < one(real(x))/10 && return s
   return sinh(x)/x
 end
-function asincu(x::Number)
+asincu(x::Number) = asincu(is_tps(x), x)
+function asincu(::IsNotTPS, x)
   # Taylor series through x^12 for |x| < 0.05 (coefficients c_{k+1} = c_k (2k+1)^2/((2k+2)(2k+3))):
   # its error 0.014 x^14 is below eps(Float64)/2
   x2 = x*x
@@ -464,9 +467,9 @@ function asincu(x::Number)
   abs(x) < one(real(x))/20 && return s
   return asin(x)/x
 end
-sincu(t::AbstractTPS) = abs(scalar(t)) < 1 ? even_series(t, k -> -1/((2k + 2)*(2k + 3))) : sin(t)/t
-sinhcu(t::AbstractTPS) = abs(scalar(t)) < 1 ? even_series(t, k -> 1/((2k + 2)*(2k + 3))) : sinh(t)/t
-asincu(t::AbstractTPS) =
+sincu(::IsTPS, t) = abs(scalar(t)) < 1 ? even_series(t, k -> -1/((2k + 2)*(2k + 3))) : sin(t)/t
+sinhcu(::IsTPS, t) = abs(scalar(t)) < 1 ? even_series(t, k -> 1/((2k + 2)*(2k + 3))) : sinh(t)/t
+asincu(::IsTPS, t) =
   abs(scalar(t)) < 1/2 ? even_series(t, k -> (2k + 1)^2/((2k + 2)*(2k + 3))) : asin(t)/t
 @doc (@doc sincu) sinhcu
 @doc (@doc sincu) asincu

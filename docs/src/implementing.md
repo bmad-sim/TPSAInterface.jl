@@ -22,9 +22,10 @@ TPSAInterface.numtype(::Type{<:MyTPS}) = Float64          # the number type of t
 TPSAInterface.numtype(::Type{<:MyComplexTPS}) = ComplexF64
 ```
 
-Then [`is_tps`](@ref) is `IsTPS()` for them, and the generic methods for `AbstractTPS` apply. A
-type that cannot have these supertypes defines `TPSAInterface.is_tps(::Type{<:ItsTPS}) = IsTPS()`
-instead. The coefficients may have any number type (e.g. `Float32`, a SIMD vector): `numtype`
+Then [`is_tps`](@ref) is `IsTPS()` for them, and the methods for `AbstractTPS` of some functions of
+Base apply (see section 5). The supertypes are not required: a type without them defines
+`TPSAInterface.is_tps(::Type{<:ItsTPS}) = IsTPS()` and, if it needs them, these functions of Base
+itself. The coefficients may have any number type (e.g. `Float32`, a SIMD vector): `numtype`
 gives it.
 
 A TPS type is a `Number` with Base's arithmetic and elementary functions, which the users of the
